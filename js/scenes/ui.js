@@ -1,6 +1,8 @@
 // Shared UI: text styles, carved-wood buttons and panels, keyboard/gamepad/touch menus,
 // settings and save data. The shared leaderboard client is js/game/board.js.
 import { input } from '../engine/input.js';
+import { loadProps } from '../art3d/terrain3d.js';
+import { loadMonsters } from '../art3d/things3d.js';
 import { sound } from '../game/sound.js';
 import { bimg } from '../engine/view.js';
 import { plankTex, panelTex } from '../art/menuart.js';
@@ -240,5 +242,7 @@ export function loadingThen(scene, fn) {
   scene.add.rectangle(v.centerX, v.centerY, v.width + 400, v.height + 400, 0x140a22, 1).setDepth(9998);
   head(scene, v.centerX, v.centerY, 'Loading…', 44, GOLD).setDepth(9999);
   cam.resetFX();
-  scene.time.delayedCall(60, fn);
+  // the scenery props and skeleton models download in the background; wait for them here if needed
+  const ready = Promise.race([Promise.all([loadProps(), loadMonsters()]), new Promise((r) => setTimeout(r, 10000))]);
+  ready.then(() => scene.time.delayedCall(60, fn));
 }

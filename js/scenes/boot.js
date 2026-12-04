@@ -24,7 +24,9 @@ export class BootScene extends Phaser.Scene {
   async create() {
     // Moya's 3D shaders compile in the background while fonts load and the menu art is painted
     const tm = /[?&]timing/.test(location.search), tA = performance.now();
-    const heroReady = Promise.all([hero3d.prewarm(), loadProps()]);
+    const heroReady = hero3d.prewarm();
+    const extras = Promise.all([loadProps(), loadMonsters(this.game)]);   // needed before a level starts, not before the title
+    const direct = /[?&](level|scene)=/.test(location.search);          // debug links jump straight into a level
     if (tm) console.log(`@@boot start (page ${Math.round(tA)}), 3D setup took ${Math.round(performance.now() - tA)} ms`);
     try {
       await Promise.race([
@@ -54,7 +56,7 @@ export class BootScene extends Phaser.Scene {
     if (!q0.get('level')) { Vista.prepare(this); lap('menu vista'); }   // bake the title vista behind the loading screen
     progress(0.5, 'Waking the guardians…'); await paint();
     // the hero, the scenery props and the skeleton sheets are all ready before the title shows
-    await Promise.race([Promise.all([heroReady, loadMonsters(this), sheetsReady()]), new Promise((r) => setTimeout(r, 12000))]); lap('hero, props, monsters, sheets');
+    await Promise.race([Promise.all([heroReady, sheetsReady(), direct ? extras : null]), new Promise((r) => setTimeout(r, 12000))]); lap('hero and sheets');
     progress(1, 'Entering the Wild Between…');
     makeUiTextures(this); lap('hud textures');
     const el = document.getElementById('loading');

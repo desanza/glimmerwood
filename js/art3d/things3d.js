@@ -342,16 +342,25 @@ function glbSheet(game, key, gltf, px, k = 1) {
     return holder;
   }, { pitch: 0.1, scale: k > 1 ? view.artScale : undefined });
 }
-let monstersLoading = null;
-// resolves when the skeleton sheets exist (or could not be made)
+let monstersLoading = null, gameRef = null;
+const monsterFiles = [];      // downloaded skeleton models waiting to be rendered into sheets
+// Downloads the skeleton models. Their sprite sheets are rendered later (renderMonsterSheets),
+// behind a loading screen, so nothing stutters while a menu is showing.
 export function loadMonsters(game) {
+  if (game) gameRef = game;
   if (monstersLoading) return monstersLoading;
   if (/[?&]art2d/.test(location.search) || !getRenderer()) return (monstersLoading = Promise.resolve(false));
   monstersLoading = Promise.all([['skeleton3d', 'Skeleton_Minion', 39], ['skeletonW3d', 'Skeleton_Warrior', 44]].map(([key, file, px]) => new Promise((resolve) => {
     new GLTFLoader().load(new URL(`../../assets/models/${file}.glb`, import.meta.url).href,
-      (gltf) => { try { glbSheet(game, key, gltf, px); if (key === 'skeletonW3d') glbSheet(game, 'boss3d', gltf, px, 1.85); } catch (e) { console.warn('monster sheet failed', key, e); } resolve(true); }, undefined, () => resolve(false));
+      (gltf) => { monsterFiles.push({ key, gltf, px }); resolve(true); }, undefined, () => resolve(false));
   })));
   return monstersLoading;
+}
+export function renderMonsterSheets() {
+  if (!gameRef) return;
+  for (const m of monsterFiles.splice(0)) {
+    try { glbSheet(gameRef, m.key, m.gltf, m.px); if (m.key === 'skeletonW3d') glbSheet(gameRef, 'boss3d', m.gltf, m.px, 1.85); } catch (e) { console.warn('monster sheet failed', m.key, e); }
+  }
 }
 
 // ---------------------------------------------------------------- level objects
@@ -473,13 +482,14 @@ const runTask = (t) => { if (t.done) return; t.done = true; const t0 = performan
 export function make3DSprites(game, lazy = false) {
   if (/[?&]art2d/.test(location.search) || !getRenderer()) return false;
   queue = tasks(game);
+  gameRef = game;
   loadMonsters(game);
   if (!lazy) flush3DSprites(); else pump();
   return true;
 }
 
 // render everything that is still waiting, right now
-export function flush3DSprites() { for (const t of queue) runTask(t); queue = []; if (pumpResolve) pumpResolve(true); }
+export function flush3DSprites() { for (const t of queue) runTask(t); queue = []; if (pumpResolve) pumpResolve(true); renderMonsterSheets(); }
 
 let pumpResolve = null, pumpProgress = null;
 const pumpPromise = new Promise((r) => { pumpResolve = r; });
