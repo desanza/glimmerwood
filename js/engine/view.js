@@ -10,12 +10,25 @@ const isMobile = isTouch && Math.min(screen.width, screen.height) < 900;
 const lowres = /[?&]lowres/.test(location.search);
 export const ZOOM = isMobile || lowres ? 1 : 1.5;
 
+// On desktop the canvas is made exactly as large as the game appears on screen (up to 1080 lines),
+// so one canvas pixel is one screen pixel and nothing is blurred by the browser scaling it.
+// Phones and ?lowres keep a fixed 1280 x 720 canvas.
+const fixedSize = isMobile || lowres || /[?&]fixedcanvas/.test(location.search);
+export function fitSize() {
+  if (fixedSize) return { gw: Math.round(VIEW_W * ZOOM), gh: Math.round(VIEW_H * ZOOM), zoom: ZOOM };
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(320, window.innerWidth) * dpr, h = Math.max(180, window.innerHeight) * dpr;
+  const gh = Math.max(450, Math.min(1080, Math.round(Math.min(h, (w * 9) / 16))));
+  return { gw: Math.round((gh * 16) / 9), gh, zoom: gh / VIEW_H };
+}
+const first = fitSize();
+
 export const view = {
   isTouch, isMobile,
-  zoom: ZOOM,
+  zoom: first.zoom,
   artScale: ZOOM,           // pixels per logical unit for crisp baked art
-  gameW: Math.round(VIEW_W * ZOOM),
-  gameH: Math.round(VIEW_H * ZOOM),
+  gameW: first.gw,
+  gameH: first.gh,
   lowFx: isMobile,
 };
 

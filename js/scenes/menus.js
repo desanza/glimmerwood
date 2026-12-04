@@ -49,6 +49,44 @@ function setupCamera(scene) {
   return cam;
 }
 
+// The title screen can be the player's own painted picture (assets/img/menu.webp, 1672x941) with the
+// buttons that are painted into it made live. ART_BUTTONS are the button boxes in picture pixels.
+const ART = { k: VIEW_W / 1672 };
+const ART_BUTTONS = [[808, 424, 1154, 512], [830, 520, 1136, 590], [828, 596, 1130, 664], [828, 668, 1126, 736], [824, 740, 1122, 806]];
+function artButton(scene, rect, onPick, i) {
+  const k = ART.k, [x0, y0, x1, y1] = rect, w = (x1 - x0) * k, h = (y1 - y0) * k;
+  const c = scene.add.container(((x0 + x1) / 2) * k, ((y0 + y1) / 2) * k);
+  const glow = bimg(scene, 0, 3, 'm_glow').setBlendMode('ADD').setAlpha(0).setTint(i === 0 ? 0xffe9a8 : 0xffd27a);
+  glow.setScale(glow.baseScale * (w / 135), glow.baseScale * (h / 34));
+  // the same pixels again, added on top with soft edges: the plank lights up without moving
+  const key = `menu_lit_${i}`;
+  if (!scene.textures.exists(key)) {
+    const src = scene.textures.get('menu_bg').getSourceImage(), cw = x1 - x0, ch = y1 - y0;
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const g = cv.getContext('2d');
+    g.drawImage(src, x0, y0, cw, ch, 0, 0, cw, ch);
+    g.globalCompositeOperation = 'destination-in';
+    const ix = i === 0 ? 34 : 22, iy = 12;
+    if ('filter' in g) g.filter = 'blur(7px)';
+    g.fillStyle = '#fff'; g.beginPath(); g.roundRect ? g.roundRect(ix, iy, cw - ix * 2, ch - iy * 2, 18) : g.rect(ix, iy, cw - ix * 2, ch - iy * 2); g.fill();
+    scene.textures.addCanvas(key, cv);
+  }
+  const lit = scene.add.image(0, 0, key).setScale(k).setBlendMode('ADD').setAlpha(0);
+  c.add([glow, lit]);
+  c.setSize(w, h).setInteractive({ useHandCursor: true });
+  c.on('pointerover', () => { if (c.menu && c.menu.enabled) c.menu.focus(c.idx); });
+  c.on('pointerdown', () => { if (c.menu && !c.menu.enabled) return; if (c.menu) c.menu.focus(c.idx, true); sound.sfx('ui_select'); c.pick(); });
+  c.setHot = (hot) => {
+    if (c.hot === hot) return;
+    c.hot = hot;
+    scene.tweens.killTweensOf([lit, glow]);
+    scene.tweens.add({ targets: lit, alpha: hot ? 0.6 : 0, duration: 140 });
+    scene.tweens.add({ targets: glow, alpha: hot ? 1 : 0, duration: 180 });
+  };
+  c.pick = onPick; c.hot = false; c.glow = glow;
+  return c;
+}
+
 // ------------------------------------------------------------------------------------- Title
 export class TitleScene extends Phaser.Scene {
   constructor() { super('Title'); }
@@ -62,8 +100,18 @@ export class TitleScene extends Phaser.Scene {
     ensureUiArt(this);
     applySettings();
     this.low = getSettings().quality === 'low';
-    this.vista = new Vista(this, { low: this.low });
-    this.hero = new HeroSprite(this, 'heroTitle', 21, 2.3);
+    this.art = this.textures.exists('menu_bg') && !/[?&]oldmenu/.test(location.search);
+    this.artGlows = null; this.softBg = null;
+    if (this.art) {
+      // the painted title picture, sharp and still; light, sparks and leaves move over it
+      this.add.image(VIEW_W / 2, VIEW_H / 2, 'menu_bg').setDisplaySize(VIEW_W, VIEW_H).setDepth(-60);
+      if (this.textures.exists('menu_bg_soft')) this.softBg = this.add.image(VIEW_W / 2, VIEW_H / 2, 'menu_bg_soft').setDisplaySize(VIEW_W + 2, VIEW_H + 2).setDepth(54).setAlpha(0);
+      this.vista = { update() {}, offset: () => ({ x: 0, y: 0 }), setRays() {} };
+      this.hero = null;
+    } else {
+      this.vista = new Vista(this, { low: this.low });
+      this.hero = new HeroSprite(this, 'heroTitle', 21, 2.3);
+    }
     this.dim = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W + 200, VIEW_H + 100, 0x140a22, 1).setDepth(55).setAlpha(0);
     this.buildDeco();
     this.show(['worlds', 'settings', 'leaderboard'].includes(this.openAt) ? this.openAt : 'main', true);
@@ -78,6 +126,11 @@ export class TitleScene extends Phaser.Scene {
   // tagline, blurb, version: stay up behind the dialogs
   buildDeco() {
     const d = this.add.container(0, 0).setDepth(58);
+    if (this.art) {            // the picture already carries the tagline, the blurb and the version
+      d.add(body(this, VIEW_W - 16, VIEW_H - 13, 'Made with Claude', 13, '#fff3c8', { ox: 1, weight: '600' }).setAlpha(0.8));
+      this.deco = d; this.seedIcon = null;
+      return;
+    }
     const tag = body(this, 196, 80, 'Small Guardian…\nBig Adventure…', 26, '#fff3c8', italic).setRotation(-0.09);
     const sw = this.add.graphics();
     sw.lineStyle(3, 0xffb84a, 0.9); sw.beginPath(); sw.moveTo(128, 132); sw.lineTo(250, 116); sw.strokePath();
@@ -117,14 +170,53 @@ export class TitleScene extends Phaser.Scene {
     this.tweens.add({ targets: cur.root, alpha: 1, y: 0, duration: instant ? 1 : 220, delay: instant ? 0 : 90, ease: 'Cubic.easeOut' });
     if (cur.onShow) cur.onShow();
     if (cur.menu) cur.menu.activate();
-    this.tweens.add({ targets: this.dim, alpha: cur.dim || 0, duration: 220 });
+    this.tweens.add({ targets: this.dim, alpha: (cur.dim || 0) * (this.softBg ? 0.35 : 1), duration: 220 });
+    if (this.softBg) this.tweens.add({ targets: this.softBg, alpha: mode === 'main' ? 0 : 1, duration: 220 });
     this.deco.setVisible(!cur.hideDeco);
     if (this.sparks) this.sparks.setVisible(mode === 'main');
     this.vista.setRays(!cur.hideDeco);
   }
 
+  // ---- main menu on the painted picture: its five buttons become live
+  buildArtMain() {
+    const root = this.add.container(0, 0).setDepth(60), k = ART.k;
+    // living light: the swirl in the O, the far portal, the sun and the guardian's crystal breathe
+    this.artGlows = [[962, 233, 0x4ff5ea, 0.95, 1.0], [1562, 300, 0x6fd8ff, 0.8, 1.35], [607, 414, 0xffe2a0, 1.5, 0.6], [456, 514, 0xffb84a, 0.45, 1.8]].map(([x, y, tint, sc, sp], i) => {
+      const g = bimg(this, x * k, y * k, 'm_glow').setBlendMode('ADD').setTint(tint).setAlpha(0.15);
+      g.setScale(g.baseScale * sc, g.baseScale * sc * 2); g.sp = sp; g.ph = i * 1.7;
+      root.add(g); return g;
+    });
+    if (this.textures.exists('spark') && !this.low) {
+      this.sparks = this.add.particles(962 * k, 232 * k, 'spark', {
+        x: { min: -250, max: 250 }, y: { min: -120, max: 110 }, lifespan: 1600, speedY: { min: -22, max: -6 }, speedX: { min: -8, max: 8 },
+        scale: { start: 0.4, end: 0 }, alpha: { start: 0.9, end: 0 }, rotate: { min: 0, max: 360 }, frequency: 210, blendMode: 'ADD',
+        tint: [0xfff0b0, 0x9ff6ff, 0xffffff],
+      }).setDepth(61);
+      // fireflies and falling leaves give the still picture some air
+      const flies = this.add.particles(0, 0, 'spark', {
+        x: { min: 0, max: VIEW_W }, y: { min: 240, max: VIEW_H }, lifespan: 5200, speedY: { min: -16, max: 8 }, speedX: { min: -14, max: 14 },
+        scale: { start: 0.26, end: 0.05 }, alpha: { start: 0, end: 0.85, ease: 'Sine.easeInOut' }, frequency: 320, blendMode: 'ADD', tint: [0x9ff6ff, 0xfff0b0],
+      }).setDepth(41);
+      root.add(flies);
+      if (this.textures.exists('leafGreen')) {
+        const ls = 1 / (this.textures.get('leafGreen').getSourceImage().s || 1);
+        const leaves = this.add.particles(0, 0, 'leafGreen', {
+          x: { min: -40, max: 560 }, y: -24, lifespan: 9000, speedX: { min: 24, max: 80 }, speedY: { min: 34, max: 76 }, rotate: { start: 0, end: 420 },
+          scale: { start: ls * 0.9, end: ls * 0.7 }, alpha: { start: 0.95, end: 0.6 }, frequency: 950,
+        }).setDepth(42);
+        root.add(leaves);
+      }
+    }
+    const acts = [() => this.startLevel(LEVEL_ORDER[0]), () => this.show('worlds'), () => this.show('settings'), () => this.show('leaderboard'), () => this.show('quit')];
+    const btns = ART_BUTTONS.map((r, i) => artButton(this, r, acts[i], i));
+    root.add(btns);
+    this.playGlow = btns[0].glow;
+    return { root, menu: new Menu(btns) };
+  }
+
   // ---- main menu: logo + five buttons
   buildMain() {
+    if (this.art) return this.buildArtMain();
     const root = this.add.container(0, 0).setDepth(60);
     const lx = 762, ly = 178, ls = 0.8;
     const glow = bimg(this, lx, ly - 6, 'm_glow').setBlendMode('ADD').setAlpha(0.3);
@@ -384,8 +476,12 @@ export class TitleScene extends Phaser.Scene {
     const t = this.t;
     this.vista.update(t, dt);
     const o = this.vista.offset(0.22);
-    this.hero.draw(idlePose(t, { expr: 'smile', menu: true, lookX: Math.sin(t * 0.45) }), 372 + o.x, 474 + o.y);
-    this.seedIcon.rotation = Math.sin(t * 1.6) * 0.12;
+    if (this.hero) this.hero.draw(idlePose(t, { expr: 'smile', menu: true, lookX: Math.sin(t * 0.45) }), 372 + o.x, 474 + o.y);
+    if (this.seedIcon) this.seedIcon.rotation = Math.sin(t * 1.6) * 0.12;
+    if (this.artGlows) {
+      for (const g of this.artGlows) g.setAlpha(0.13 + 0.11 * Math.sin(t * g.sp + g.ph));
+      if (this.playGlow && this.modes.main && !this.modes.main.menu.b[0].hot) this.playGlow.setAlpha(0.2 + 0.16 * Math.sin(t * 2.6));
+    }
     if (this.logo) {
       const L = this.logo, fy = Math.sin(t * 1.1) * 4;
       L.logo.y = L.ly + fy; L.glow.y = L.ly - 6 + fy; L.glow.setAlpha(0.26 + 0.08 * Math.sin(t * 1.7));
@@ -420,7 +516,10 @@ export class ResultsScene extends Phaser.Scene {
     sound.playMusic('results');          // a short victory fanfare, played once
     const cam = setupCamera(this);
     ensureUiArt(this);
-    this.vista = new Vista(this, { cliff: false, dim: 0.32, low: getSettings().quality === 'low' });
+    if (this.textures.exists('menu_bg_soft') && !/[?&]oldmenu/.test(location.search)) {
+      this.add.image(VIEW_W / 2, VIEW_H / 2, 'menu_bg_soft').setDisplaySize(VIEW_W + 2, VIEW_H + 2).setDepth(-60);
+      this.vista = { update() {} };
+    } else this.vista = new Vista(this, { cliff: false, dim: 0.32, low: getSettings().quality === 'low' });
     const pct = r.total ? r.acorns / r.total : 1;
     r.medal = pct >= 0.9 && r.jars >= r.jarsTotal ? 3 : pct >= 0.6 ? 2 : 1;
     storeResult(r.level, r);

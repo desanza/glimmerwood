@@ -54,7 +54,9 @@ html, body {
 #loading {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-family: 'Bree Serif', 'Nunito', system-ui, serif; font-weight: 400; font-size: 24px; letter-spacing: 1px;
-  color: #ffe2a8; background: radial-gradient(ellipse at 50% 60%, #3a2148 0%, #140a22 70%); transition: opacity .5s;
+  color: #ffe2a8; transition: opacity .5s;
+  /* the title picture, soft and dark, sits behind the loading mark; the sharp one fades in after */
+  background: radial-gradient(ellipse at 50% 55%, rgba(40,20,52,.55) 0%, rgba(14,7,24,.9) 75%), #140a22 url('../assets/img/menu_soft.webp') center / cover no-repeat;
 }
 #loading.hide { opacity: 0; pointer-events: none; }
 /* splash: only transforms and opacity are animated, so it keeps moving while the game builds */
@@ -107,6 +109,7 @@ body.is-touch.in-game #touch { display: block; }  /* game buttons only while pla
 }
 .tbtn.big { width: 92px; height: 92px; font-size: 34px; }
 .tbtn.act { background: rgba(255,140,60,.28); }
+.tbtn.dash { width: 60px; height: 60px; font-size: 30px; line-height: 1; background: rgba(90,220,255,.26); }
 .tbtn.on { background: rgba(255,255,255,.35); transform: scale(.94); }
 .tbtn.pause {
   position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));

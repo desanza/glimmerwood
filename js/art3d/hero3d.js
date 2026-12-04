@@ -9,7 +9,7 @@ import { moyaRig } from './moyarig.js';
 
 const W = 200, H = 180, AX = 100, AY = 132;
 const URL_MODEL = new URL('../../assets/models/Rogue_Hooded.glb', import.meta.url).href;
-const PX = 40;                         // pixels per model unit (the model is about 2.25 units tall with the hood)
+const PX = 44;                         // pixels per model unit (the model is about 2.25 units tall with the hood)
 const SIDE = Math.PI / 2 - 0.45;       // turned a little towards the viewer
 const UPPER = /^(spine|chest|head|upperarm|lowerarm|wrist|hand|elbowIK|handIK)/;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -46,10 +46,8 @@ function leafWing(len, wid) {
   return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 }));
 }
 
-// The pack's rogue wears green, which disappears against grass and trees. Repaint the green
-// parts of her texture (hood, cape, tunic) a deep red so she stands out in every world.
-const HOOD_HUE = 354;
-function recolour(tex) {
+// Repaint the clearly green parts of the pack texture in another hue (used for Moya's tunic).
+function recolour(tex, HOOD_HUE = 354, satK = 1.08, valK = 1.12) {
   try {
     const img = tex.image, c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
@@ -58,7 +56,7 @@ function recolour(tex) {
       const r = a[i] / 255, gg = a[i + 1] / 255, b = a[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), dl = mx - mn;
       if (dl < 0.06 || mx !== gg) continue;                                   // only clearly green pixels
       let h = 60 * ((b - r) / dl + 2); if (h < 80 || h > 178) continue;
-      const sat = Math.min(1, (dl / mx) * 1.08), v = Math.min(1, mx * 1.12), hh = HOOD_HUE / 60, cc = v * sat, x = cc * (1 - Math.abs((hh % 2) - 1)), m = v - cc;
+      const sat = Math.min(1, (dl / mx) * satK), v = Math.min(1, mx * valK), hh = HOOD_HUE / 60, cc = v * sat, x = cc * (1 - Math.abs((hh % 2) - 1)), m = v - cc;
       const [r2, g2, b2] = hh < 1 ? [cc, x, 0] : hh < 2 ? [x, cc, 0] : hh < 3 ? [0, cc, x] : hh < 4 ? [0, x, cc] : hh < 5 ? [x, 0, cc] : [cc, 0, x];
       a[i] = (r2 + m) * 255; a[i + 1] = (g2 + m) * 255; a[i + 2] = (b2 + m) * 255;
     }
@@ -69,9 +67,66 @@ function recolour(tex) {
   } catch (e) { return tex; }
 }
 
+// a single leaf: length along +X, in model units, green at the stem to gold at the tip
+function leaf3(len, wid, tip = 0xf0c040, base = 0x2f8a34) {
+  const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(len * 0.32, wid * 0.62, len, 0); sh.quadraticCurveTo(len * 0.32, -wid * 0.62, 0, 0);
+  const g = new THREE.ShapeGeometry(sh, 10), p = g.attributes.position, col = new Float32Array(p.count * 3);
+  const a = new THREE.Color(base), b = new THREE.Color(0x6fc43c), c2 = new THREE.Color(tip), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { const t = p.getX(i) / len; p.setZ(i, -0.5 * len * t * t * 0.35 + Math.abs(p.getY(i)) * 0.35); if (t < 0.55) c.copy(a).lerp(b, t / 0.55); else c.copy(b).lerp(c2, (t - 0.55) / 0.45); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.55 }));
+  m.castShadow = true;
+  return m;
+}
+
+// Moya, the small guardian from the title picture: a leaf crest and leaf ears on a mossy hood,
+// a wide green cape, an orange tunic and a glowing crystal on her chest.
+function dressAsMoya(m) {
+  if (/[?&]plainhero/.test(location.search)) return;
+  m.updateMatrixWorld(true);
+  // tunic and sleeves: the pack's green becomes warm orange (hood and cape stay leaf green)
+  let orange = null;
+  m.traverse((o) => {
+    if (!o.isMesh || !o.material || !o.material.map) return;
+    if (/Body|Arm/.test(o.name)) { if (!orange) orange = recolour(o.material.map, 26, 1.15, 1.5); o.material = o.material.clone(); o.material.map = orange; }
+    if (o.name === 'Rogue_Cape') { o.scale.set(1.14, 1.04, 1.1); o.material = o.material.clone(); o.material.side = THREE.DoubleSide; o.material.map = recolour(o.material.map, 112, 0.95, 1.75); }
+  });
+  const head = m.getObjectByName('head'), chest = m.getObjectByName('chest');
+  if (head) {
+    const crest = new THREE.Group();
+    // a fan of leaves over the top of the head (in the plane she runs in), tallest in the middle
+    [[1.0, 0.5, 0.12], [1.35, 0.7, -0.1], [1.75, 0.86, 0.08], [2.15, 0.72, -0.12], [2.5, 0.56, 0.1]].forEach(([a, len, lean], i) => {
+      const piv = new THREE.Group(); piv.position.set(0, 2.02, -0.02 - i * 0.05); piv.rotation.x = -a; piv.rotation.z = lean;
+      const lf = leaf3(len, len * 0.5, i % 2 ? 0xf2a23a : 0xf0c848); lf.rotation.y = -Math.PI / 2; piv.add(lf); crest.add(piv);
+    });
+    // two long leaf ears sweeping back
+    for (const sd of [1, -1]) {
+      const lf = leaf3(0.95, 0.42, 0xe8b840);
+      lf.position.set(sd * 0.46, 1.78, -0.05);
+      lf.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(sd * 0.42, 0.34, -0.84).normalize());
+      crest.add(lf);
+    }
+    m.add(crest); m.updateMatrixWorld(true); head.attach(crest);
+  }
+  if (chest) {
+    const gem = new THREE.Group(); gem.position.set(0, 0.99, 0.385);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.03, 8, 20), new THREE.MeshStandardMaterial({ color: 0xd69a34, metalness: 0.9, roughness: 0.3 })); gem.add(ring);
+    const stone = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), new THREE.MeshStandardMaterial({ color: 0xffc44a, emissive: 0xff9a1a, emissiveIntensity: 2.6, roughness: 0.2, flatShading: true })); stone.scale.z = 0.6; gem.add(stone);
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const q = cv.getContext('2d'), gr = q.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); q.fillStyle = gr; q.fillRect(0, 0, 64, 64);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), color: 0xffb040, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0.8 }));
+    halo.scale.set(0.62, 0.62, 1); halo.position.z = 0.05; gem.add(halo);
+    moyaGlow = halo;
+    m.add(gem); m.updateMatrixWorld(true); chest.attach(gem);
+  }
+}
+let moyaGlow = null;
+
 function setup(gltf) {
   scene = new THREE.Scene();
   lights = addLights(scene);
+  // a second light from behind on the other side: a bright edge all round, so she stands out from any background
+  const edge = new THREE.DirectionalLight(0xfff2d0, 1.5); edge.position.set(-110, 90, -130); scene.add(edge);
   const p = 0.13, d = 220, cy = 40, ART = 1.0;
   const top = AY / ART - cy * Math.cos(p);
   camera = new THREE.OrthographicCamera(-AX / ART, (W - AX) / ART, top, top - H / ART, 1, 600);
@@ -79,15 +134,13 @@ function setup(gltf) {
 
   model = gltf.scene;
   model.scale.setScalar(PX);
-  if (!/[?&]greenhood/.test(location.search)) {
-    const done = new Map();
-    model.traverse((o) => { const m = o.material; if (m && m.map) { if (!done.has(m.map)) done.set(m.map, recolour(m.map)); m.map = done.get(m.map); m.needsUpdate = true; } });
-  }
+
   model.traverse((o) => {
     if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.material) { o.material.envMapIntensity = 1; } }
     if (o.isMesh && !o.isSkinnedMesh && o.name !== 'Rogue_Cape') { weaponMeshes[o.name] = o; o.visible = false; }
   });
   if (weaponMeshes.Knife) weaponMeshes.Knife.scale.multiplyScalar(1.55);
+  dressAsMoya(model);        // after the weapon pass above, so her leaves and crystal are not mistaken for weapons
   tilt = new THREE.Group(); holder = new THREE.Group();
   holder.add(model); tilt.add(holder); scene.add(tilt);
   // a leaf glider that unfurls when gliding
@@ -127,6 +180,7 @@ function choose(p, t) {
   if (p.dead) { lo = 'Death_A'; loTime = -1; }
   else if (st === 'hurt') { lo = 'Hit_A'; loTime = -1; }
   else if (st === 'win') lo = 'Cheer';
+  else if (st === 'dash' || st === 'roll') { lo = 'Dodge_Forward'; loTime = p.dashK !== undefined ? -3 : -1; }
   else if (st === 'run' || st === 'skid') { lo = p.sprint ? 'Running_B' : 'Running_A'; loTime = ((p.runPhase || 0) / (Math.PI * 2)); }
   else if (st === 'swim') { lo = 'Running_A'; loTime = t * 0.55; }
   else if (st === 'jump' || st === 'fall' || st === 'glide' || st === 'wall' || st === 'pound') lo = 'Jump_Idle';
@@ -139,7 +193,16 @@ function choose(p, t) {
   return { lo, loTime, up: up || lo, upTime, attack: upTime };
 }
 
-function applyPose(p) {
+const AIR = { jump: 1, fall: 1, glide: 1, wall: 1, pound: 1 };
+let steadySt = 'idle', pendSt = null, pendT = 0;
+function applyPose(p0) {
+  let p = p0;
+  const t0 = p0.time || 0, raw = p0.state || 'idle';
+  if (raw === steadySt) pendSt = null;
+  else if (!!AIR[raw] !== !!AIR[steadySt] && !p0.dead) {
+    if (pendSt !== raw) { pendSt = raw; pendT = t0; }
+    if (t0 - pendT >= 0 && t0 - pendT < 0.05) p = { ...p0, state: steadySt }; else { steadySt = raw; pendSt = null; }
+  } else steadySt = raw;
   const f = p.facing >= 0 ? 1 : -1, st = p.state || 'idle', t = p.time || 0, gl = clamp(p.glide || 0, 0, 1);
   let dt = t - lastT; lastT = t;
   const snap = !(dt > 0 && dt < 0.2);
@@ -175,6 +238,7 @@ function applyPose(p) {
     const given = half === 'lo' ? c.loTime : c.upTime;
     if (half === 'up' && c.attack !== null && c.attack !== undefined) time = c.attack;
     else if (half === 'lo' && given === -2) time = c.attack;                 // standing attack: legs follow the swing too
+    else if (c.loTime === -3 && c.up === c.lo) time = clamp(p.dashK, 0, 1) * (a.dur - 0.02);                           // the dash drives its own clip
     else if (given === -1 || (half === 'up' && c.loTime === -1)) time = Math.min(a.dur - 0.02, t - cur[half + 'T0']);   // one-shot, hold the end
     else if (given !== null && given !== undefined && half === 'lo') time = (((given % 1) + 1) % 1) * a.dur;
     else if (half === 'up' && c.up === c.lo && c.loTime !== null && c.loTime !== undefined && c.loTime >= 0) time = (((c.loTime % 1) + 1) % 1) * a.dur;
@@ -193,9 +257,11 @@ function applyPose(p) {
   if (st === 'wall') pitch -= 0.2;
   if (st === 'pound') pitch += 0.45;
   if (st === 'skid') pitch -= 0.1;
+  if (st === 'dash' || st === 'roll') pitch += 0.3;
   if (st === 'swim') { pitch = 1.15 + (p.swimTilt || 0) * 0.45; roll = -0.3; holder.position.y += 14; }
   if (gl > 0.01) { pitch = lerp(pitch, 0.5, gl); roll = -0.2 * gl; holder.position.y += 4 * gl; }
   tilt.rotation.set(roll, 0, -f * pitch);
+  if (moyaGlow) { const pulse = 0.75 + 0.25 * Math.sin(t * 3.2); moyaGlow.material.opacity = 0.5 + 0.35 * pulse; moyaGlow.scale.setScalar(0.5 + 0.16 * pulse); }
   glider.visible = gl > 0.03;
   if (glider.visible) { glider.scale.set(gl * f, gl, gl); glider.position.set(8 * f, 58 + Math.sin(t * 5) * 1.5, 0); glider.rotation.z = -f * 0.12 + Math.sin(t * 3.3) * 0.04; }
 }

@@ -1,8 +1,9 @@
 # MOYA: The Wild Between
 
-A fantasy platformer that runs in the browser. Moya, a small red-hooded guardian, runs, bounces,
-glides and wall-jumps across floating ruins, gathers the lost seeds, frees critters trapped in jars,
-picks up a blade and a crossbow, and fights skeletons all the way to the Bone Captain.
+A fantasy platformer that runs in the browser. Moya, a small guardian with a leaf crest, a green
+cape and a glowing crystal on her chest, runs, bounces, glides and wall-jumps across floating ruins,
+gathers the lost seeds, frees critters trapped in jars, picks up a blade and a crossbow, and fights
+skeletons all the way to the Bone Captain.
 
 **Play it: https://glimmerwood-zip.netlify.app** (desktop, or a phone held sideways)
 
@@ -70,9 +71,12 @@ the ground shakes where he lands. Every defeated monster bursts into colour and 
   ("pre-rendered 3D"). Moya is a rigged, animated character that is posed and re-rendered every frame
   (run, jump, punch, blade and crossbow animations, with the upper and lower body blended separately).
 - **Free models (CC0, public domain) by [Kay Lousberg](https://www.kaylousberg.com) (KayKit):** the
-  hero ("Rogue Hooded", her hood repainted red by the game), the skeletons, and 36 scenery props
+  hero (the "Rogue Hooded" model, dressed by the game as Moya: leaf crest and ears, a brighter cape,
+  an orange tunic and a glowing crystal are added in code), the skeletons, and 36 scenery props
   (trees, rocks, barrels, crates, lantern posts, gravestones, a mausoleum...). See
   `assets/models/LICENSES.txt`. The character files were slimmed for the web.
+- **The start-up screen** is the project's own concept painting (`assets/img/menu.webp`), with the
+  buttons painted into it made live and light, sparks and leaves moving over it.
 - **Made in code:** the ground and platforms (carved stone, layered rock, moss, grass, vines), the
   floating islands, the other monsters, pickups, weapons, the sunset menu vista, the stone logo and
   the carved-wood UI.

@@ -266,7 +266,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.mx) this.musicPre();
     let left = dt;
     while (left > 1e-6) {
-      const h = Math.min(SUB, left);
+      const h = left < SUB * 1.5 ? left : SUB;     // the last step absorbs the remainder (never a tiny one)
       left -= h;
       for (const m of this.E.movers) updateMover(m, h);
       p.step(h, this.level);

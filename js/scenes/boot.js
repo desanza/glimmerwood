@@ -25,6 +25,8 @@ export class BootScene extends Phaser.Scene {
     // Moya's 3D shaders compile in the background while fonts load and the menu art is painted
     const tm = /[?&]timing/.test(location.search), tA = performance.now();
     const heroReady = hero3d.prewarm();
+    const picture = (key, url) => new Promise((res) => { const im = new Image(); im.onload = () => { try { this.textures.addImage(key, im); } catch (e) { /* keep the fallback */ } res(true); }; im.onerror = () => res(false); im.src = url; });
+    const menuArt = Promise.all([picture('menu_bg', 'assets/img/menu.webp'), picture('menu_bg_soft', 'assets/img/menu_soft.webp')]);
     const extras = Promise.all([loadProps(), loadMonsters(this.game)]);   // needed before a level starts, not before the title
     const direct = /[?&](level|scene)=/.test(location.search);          // debug links jump straight into a level
     if (tm) console.log(`@@boot start (page ${Math.round(tA)}), 3D setup took ${Math.round(performance.now() - tA)} ms`);
@@ -53,7 +55,9 @@ export class BootScene extends Phaser.Scene {
     applySettings();
     const q0 = new URLSearchParams(location.search);
     progress(0.34, 'Painting the sky…'); await paint();
-    if (!q0.get('level')) { Vista.prepare(this); lap('menu vista'); }   // bake the title vista behind the loading screen
+    await Promise.race([menuArt, new Promise((r) => setTimeout(r, 5000))]);
+    // the painted vista is only needed when the title picture could not be loaded
+    if (!q0.get('level') && !this.textures.exists('menu_bg')) { Vista.prepare(this); lap('menu vista'); }
     progress(0.5, 'Waking the guardians…'); await paint();
     // the hero, the scenery props and the skeleton sheets are all ready before the title shows
     await Promise.race([Promise.all([heroReady, sheetsReady(), direct ? extras : null]), new Promise((r) => setTimeout(r, 12000))]); lap('hero and sheets');

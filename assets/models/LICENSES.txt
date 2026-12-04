@@ -4,7 +4,7 @@
 All models here are by Kay Lousberg (www.kaylousberg.com), released under
 Creative Commons Zero (CC0), http://creativecommons.org/publicdomain/zero/1.0/
 
-Rogue_Hooded.glb  (the hero, Moya; hood and cape recoloured red by the game at load time)
+Rogue_Hooded.glb  (the hero, Moya; the game recolours her tunic and adds a leaf crest, leaf ears and a crystal in code)
   from "KayKit : Adventurers Character Pack (1.0)"
   https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
 
