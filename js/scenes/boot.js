@@ -9,7 +9,7 @@ import { loadMonsters, sheetsReady, onSheetProgress } from '../art3d/things3d.js
 // loading bar on the HTML splash (0..1)
 function progress(k, label) {
   const bar = document.querySelector('#loading .bar i'), note = document.querySelector('#loading .note');
-  if (bar) bar.style.transform = `scaleX(${Math.max(0.02, Math.min(1, k)).toFixed(3)})`;
+  if (bar) { bar.style.animation = 'none'; bar.style.transform = `scaleX(${Math.max(0.16, Math.min(1, 0.16 + 0.84 * k)).toFixed(3)})`; }
   if (note && label) note.textContent = label;
 }
 const paint = () => new Promise((r) => setTimeout(r, 0));     // let the splash repaint between heavy steps

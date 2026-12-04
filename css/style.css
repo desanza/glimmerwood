@@ -79,7 +79,8 @@ html, body {
 }
 #loading .sub { font-size: 19px; letter-spacing: 7px; color: #e9b860; }
 #loading .bar { width: 280px; max-width: 60vw; height: 8px; margin-top: 22px; border-radius: 6px; background: rgba(255,255,255,.14); overflow: hidden; }
-#loading .bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #3ff3e2, #f4e6c8); transform-origin: left center; transform: scaleX(.02); transition: transform .3s ease-out; }
+#loading .bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #3ff3e2, #f4e6c8); transform-origin: left center; transform: scaleX(.02); transition: transform .3s ease-out; animation: moya-creep 7s ease-out forwards; }
+@keyframes moya-creep { from { transform: scaleX(.02); } to { transform: scaleX(.16); } }   /* moves while files download; the game takes over after that */
 #loading .note { margin-top: 12px; font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; font-size: 17px; letter-spacing: .5px; color: #cdb8d8; animation: moya-pulse 1.6s ease-in-out infinite; }
 @keyframes moya-spin { to { transform: rotate(360deg); } }
 @keyframes moya-pulse { 0%, 100% { opacity: .65; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
