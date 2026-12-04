@@ -80,6 +80,7 @@ function buildBackdrop(scene, theme) {
   if (theme === 'ruins') return ruinsBackdrop(scene);
   if (theme === 'festival') return festivalBackdrop(scene);
   if (theme === 'coast') return coastBackdrop(scene);
+  if (theme === 'crypt') return cryptBackdrop(scene);
   return forestBackdrop(scene);
 }
 
@@ -342,7 +343,7 @@ function skyBackdrop(scene) {
     const col = '#9ebfe6', hi = '#bcd6f2', dark = '#7f9fcc', under = '#8aaad8', moss = '#a8d0b8';
     // floating islands with ruins: real 3D models when available, flat shapes otherwise
     const far3 = islandsImage(W, 640, 0.6, {
-      seed: 5, palette: PALETTES.day, light: DAYLIGHT, tint: [164, 196, 234, 0.52],
+      seed: 5, palette: PALETTES.day, light: DAYLIGHT, tint: [150, 186, 232, 0.4],
       islands: [[180, 335, 105, { towers: 2, trees: 1, fall: 0.3 }], [620, 290, 150, { towers: 3, trees: 2, fall: -0.4, arch: 0.5 }], [1100, 355, 95, { towers: 1, trees: 2 }],
         [1420, 310, 118, { towers: 2, trees: 1, fall: 0.2 }], [900, 170, 58, { towers: 1, trees: 1 }], [380, 150, 48, { towers: 0, trees: 2 }]],
     });
@@ -375,7 +376,7 @@ function skyBackdrop(scene) {
     const R = new RNG(71);
     const col = '#7f97b5', hi = '#a3b8d0', dark = '#61789a', moss = '#7fb06a', mossHi = '#9ccf7a';
     const mid3 = islandsImage(W, 940, 0.8, {
-      seed: 9, palette: PALETTES.day, light: DAYLIGHT, tint: [176, 206, 238, 0.26],
+      seed: 9, palette: PALETTES.day, light: DAYLIGHT, tint: [160, 196, 236, 0.16],
       islands: [[230, 590, 185, { towers: 3, trees: 3, fall: 0.35, arch: -0.45 }], [770, 450, 225, { towers: 4, trees: 3, fall: -0.3 }], [1290, 640, 175, { towers: 2, trees: 4, fall: 0.4, arch: 0.4 }],
         [1030, 240, 78, { towers: 1, trees: 1 }], [470, 250, 68, { towers: 1, trees: 2, fall: 0.2 }]],
     });
@@ -496,4 +497,70 @@ function coastBackdrop(scene) {
   }, 0.6));
   L.push({ key: 'bg_fg', p: 1.3, py: 1.1, y: -20, w: 2400, h: 760, depth: 900, alpha: 0.95 });
   return { layers: L, motes: { color: 'glowCyan', n: 40 }, leaves: ['ring'], tint: 0xffffff };
+}
+
+// ---------- The Bone Vaults: a vast dark cavern hall, lit by cold shafts and glowing crystals ----------
+function cryptBackdrop(scene) {
+  const L = [];
+  addTex(scene, 'bg_sky', bake(1280, 720, (g) => {
+    const gr = g.createLinearGradient(0, 0, 0, 720);
+    gr.addColorStop(0, '#07060f'); gr.addColorStop(0.45, '#161230'); gr.addColorStop(0.8, '#2a1c52'); gr.addColorStop(1, '#3a2466');
+    g.fillStyle = gr; g.fillRect(0, 0, 1280, 720);
+    const R = new RNG(3);
+    for (let i = 0; i < 16; i++) P.softEllipse(g, R.range(0, 1280), R.range(260, 700), R.range(120, 320), R.range(50, 120), i % 2 ? '#3a2a7a' : '#1f6a7a', 0.16);
+  }, 0.5));
+  L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+
+  addTex(scene, 'bg_far', bake(W, 640, (g) => {
+    const R = new RNG(21);
+    // colossal columns and arches fading into the dark
+    for (let i = 0; i < 7; i++) {
+      const x = 110 + i * 232 + R.range(-30, 30), w = R.range(46, 78);
+      P.wrap(W, x, 140, (xx) => {
+        const cg = g.createLinearGradient(xx - w / 2, 0, xx + w / 2, 0); cg.addColorStop(0, '#2c2756'); cg.addColorStop(0.5, '#3d3878'); cg.addColorStop(1, '#1c1838');
+        g.fillStyle = cg; g.fillRect(xx - w / 2, 0, w, 640);
+        g.fillStyle = '#231f48'; g.fillRect(xx - w / 2 - 10, 96, w + 20, 16); g.fillRect(xx - w / 2 - 14, 80, w + 28, 16);
+        g.strokeStyle = 'rgba(12,10,30,0.5)'; g.lineWidth = 2; for (let y = 140; y < 640; y += 46) { g.beginPath(); g.moveTo(xx - w / 2, y); g.lineTo(xx + w / 2, y); g.stroke(); }
+      });
+      P.wrap(W, x + 116, 140, (xx) => { g.strokeStyle = '#2a2554'; g.lineWidth = 22; g.beginPath(); g.arc(xx, 150, 96, Math.PI, 0); g.stroke(); });
+    }
+    // glowing crystals on the far floor
+    for (let i = 0; i < 16; i++) {
+      const x = R.range(0, W), y = R.range(470, 600), s = R.range(14, 34), col = ['#5fe8ff', '#c08aff', '#7affd0'][i % 3];
+      P.wrap(W, x, 60, (xx) => { P.softEllipse(g, xx, y - s * 0.5, s * 2.6, s * 2.2, col, 0.32); g.fillStyle = col; g.beginPath(); g.moveTo(xx, y - s * 1.6); g.lineTo(xx + s * 0.42, y); g.lineTo(xx - s * 0.42, y); g.closePath(); g.fill(); g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.moveTo(xx, y - s * 1.6); g.lineTo(xx + s * 0.12, y); g.lineTo(xx - s * 0.1, y); g.closePath(); g.fill(); });
+    }
+    const fog = g.createLinearGradient(0, 380, 0, 640); fog.addColorStop(0, rgba('#2a8a9a', 0)); fog.addColorStop(1, rgba('#2a8a9a', 0.42));
+    g.fillStyle = fog; g.fillRect(0, 380, W, 260);
+  }, 0.6));
+  L.push({ key: 'bg_far', p: 0.07, py: 0.04, y: 60, w: W, h: 640, depth: -90 });
+
+  addTex(scene, 'bg_ray', bake(260, 900, (g) => P.lightRay(g, 260, 900, '#a8c8ff'), 0.5));
+  L.push({ key: 'bg_ray', ray: true, p: 0.12, items: [{ x: 200, r: -0.16, a: 0.3 }, { x: 640, r: -0.1, a: 0.24 }, { x: 1040, r: -0.2, a: 0.28 }], y: -220, depth: -85 });
+
+  addTex(scene, 'bg_mid', bake(W, 940, (g) => {
+    const R = new RNG(33);
+    // nearer broken columns, hanging chains and bone piles
+    for (let i = 0; i < 6; i++) {
+      const x = 130 + i * 270 + R.range(-40, 40), w = R.range(70, 104), top = R.range(120, 420);
+      P.wrap(W, x, 150, (xx) => {
+        const cg = g.createLinearGradient(xx - w / 2, 0, xx + w / 2, 0); cg.addColorStop(0, '#201a44'); cg.addColorStop(0.45, '#2e2862'); cg.addColorStop(1, '#120e2a');
+        g.fillStyle = cg; g.beginPath(); g.moveTo(xx - w / 2, 940); g.lineTo(xx - w / 2, top + 30); g.lineTo(xx - w * 0.2, top); g.lineTo(xx + w * 0.1, top + 22); g.lineTo(xx + w / 2, top + 8); g.lineTo(xx + w / 2, 940); g.closePath(); g.fill();
+        g.fillStyle = 'rgba(90,220,210,0.5)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.ellipse(xx - w / 2 + R.range(8, w - 8), top + R.range(26, 60), R.range(8, 18), 5, 0, 0, TAU); g.fill(); }
+      });
+    }
+    g.strokeStyle = '#0e0a22'; g.lineWidth = 5;
+    for (let i = 0; i < 9; i++) { const x = R.range(0, W), len = R.range(120, 380); P.wrap(W, x, 20, (xx) => { g.setLineDash([10, 7]); g.beginPath(); g.moveTo(xx, 0); g.lineTo(xx + R.range(-10, 10), len); g.stroke(); g.setLineDash([]); }); }
+    const fog = g.createLinearGradient(0, 600, 0, 940); fog.addColorStop(0, rgba('#3a2a8a', 0)); fog.addColorStop(1, rgba('#3a2a8a', 0.5));
+    g.fillStyle = fog; g.fillRect(0, 600, W, 340);
+  }, 0.8));
+  L.push({ key: 'bg_mid', p: 0.32, py: 0.18, y: -150, w: W, h: 940, depth: -70 });
+
+  addTex(scene, 'bg_fg', bake(2400, 760, (g) => {
+    const R = new RNG(41);
+    g.strokeStyle = '#07050f'; g.lineWidth = 9;
+    for (const cx of [380, 1300, 2100]) for (let i = 0; i < 3; i++) { g.setLineDash([14, 9]); g.beginPath(); g.moveTo(cx + i * 46, -10); g.lineTo(cx + i * 46 + R.range(-14, 14), R.range(120, 260)); g.stroke(); g.setLineDash([]); }
+    for (const cx of [820, 1820]) { g.fillStyle = '#07050f'; g.beginPath(); g.moveTo(cx - 150, 780); g.lineTo(cx - 90, 660); g.lineTo(cx - 20, 700); g.lineTo(cx + 40, 640); g.lineTo(cx + 150, 780); g.closePath(); g.fill(); }
+  }, 0.6));
+  L.push({ key: 'bg_fg', p: 1.3, py: 1.1, y: -20, w: 2400, h: 760, depth: 900, alpha: 0.95 });
+  return { layers: L, motes: { color: 'glowCyan', n: 36 }, leaves: ['petal'], tint: 0xffffff };
 }

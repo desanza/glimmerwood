@@ -310,15 +310,44 @@ export function makeSprites(scene) {
     for (let i = 0; i < 10; i++) { g.fillStyle = rgba('#5ab8e8', R.range(0.2, 0.45)); g.fillRect(R.range(8, 56), R.range(0, 128), R.range(1.5, 3), R.range(10, 30)); }
   }, 1); addTex(scene, 'waterfall', c);
 
-  // sea creatures only exist as 3D models; without 3D they borrow the drawn monsters
-  for (const [key, from] of [['urchin', 'gobbler'], ['jelly', 'whirlie']]) {
+  // crossbow bolt and the blade's sweep
+  c = bake(36, 12, (g) => {
+    const gl = g.createLinearGradient(0, 0, 36, 0); gl.addColorStop(0, 'rgba(120,240,255,0)'); gl.addColorStop(1, 'rgba(180,250,255,0.9)');
+    g.fillStyle = gl; g.fillRect(0, 3, 26, 6);
+    g.fillStyle = '#6a4424'; g.fillRect(10, 5, 18, 2.4);
+    g.fillStyle = '#eef6ff'; g.beginPath(); g.moveTo(36, 6.2); g.lineTo(27, 2.2); g.lineTo(27, 10.2); g.closePath(); g.fill();
+  }, S); c.ox = 18; c.oy = 6; addTex(scene, 'bolt', c);
+  c = bake(120, 130, (g) => {
+    g.translate(18, 65);
+    for (let k = 0; k < 3; k++) {
+      const r0 = 46 + k * 6, r1 = 92 - k * 10, a0 = -1.15 + k * 0.12, a1 = 1.15 - k * 0.12;
+      const gr = g.createRadialGradient(0, 0, r0, 0, 0, r1); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.75, ['rgba(120,240,255,0.55)', 'rgba(255,250,200,0.6)', 'rgba(255,255,255,0.85)'][k]); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r1, a0, a1); g.arc(0, 0, r0, a1, a0, true); g.closePath(); g.fill();
+    }
+  }, 1.5); c.ox = 18; c.oy = 65; addTex(scene, 'slash', c);
+  // weapon pickups (drawn versions; 3D ones replace them)
+  c = bake(56, 56, (g) => {
+    g.translate(28, 28); g.rotate(-0.7);
+    ol(g, (q) => { q.moveTo(-3.5, 6); q.lineTo(-3.5, -20); q.lineTo(0, -26); q.lineTo(3.5, -20); q.lineTo(3.5, 6); q.closePath(); }, '#dfe9f5', 2.4);
+    ol(g, (q) => q.rect(-9, 6, 18, 4), '#f0c040', 2.2); ol(g, (q) => q.rect(-2.5, 10, 5, 11), '#8a5a2b', 2.2); ol(g, (q) => q.arc(0, 23, 3.2, 0, TAU), '#f0c040', 2);
+  }, S); c.ox = 28; c.oy = 28; addTex(scene, 'wpn_blade', c);
+  c = bake(56, 56, (g) => {
+    g.translate(28, 28); g.rotate(-0.35);
+    ol(g, (q) => q.rect(-16, -2.5, 32, 5), '#8a5a2b', 2.4);
+    g.strokeStyle = OUT; g.lineWidth = 6; g.beginPath(); g.arc(4, 0, 15, -1.25, 1.25); g.stroke();
+    g.strokeStyle = '#c9a15a'; g.lineWidth = 3; g.beginPath(); g.arc(4, 0, 15, -1.25, 1.25); g.stroke();
+    g.strokeStyle = '#f4f4f4'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(8.7, -14.2); g.lineTo(-6, 0); g.lineTo(8.7, 14.2); g.stroke();
+  }, S); c.ox = 28; c.oy = 28; addTex(scene, 'wpn_bow', c);
+
+  // sea creatures and skeletons only exist as 3D models; without 3D they borrow the drawn monsters
+  for (const [key, from] of [['urchin', 'gobbler'], ['jelly', 'whirlie'], ['skeleton', 'gobbler']]) {
     const src = scene.textures.get(from).getSourceImage();
     addTex(scene, key, src);
     const m = { gobbler: [84, 84, 4], whirlie: [76, 76, 3] }[from], tex = scene.textures.get(key);
-    for (let i = 0; i < 3; i++) tex.add(i, 0, Math.round(i * m[0] * src.s), 0, Math.round(m[0] * src.s), Math.round(m[1] * src.s));
+    for (let i = 0; i < (key === 'skeleton' ? 4 : 3); i++) tex.add(i, 0, Math.round(i * m[0] * src.s), 0, Math.round(m[0] * src.s), Math.round(m[1] * src.s));
   }
 
   // 3D-rendered versions replace the drawn monsters, pickups and objects (same keys and sizes).
   // They are rendered shortly after the title appears; a level start flushes the rest.
-  make3DSprites(scene, !/[?&]level=/.test(location.search));
+  make3DSprites(scene, !/[?&](level|scene)=/.test(location.search));
 }

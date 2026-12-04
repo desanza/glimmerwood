@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>GLB test</title>
+<style>body{margin:0;background:linear-gradient(#6fb2f2,#cfe9ff 60%,#7fb06a);font:12px sans-serif}canvas{display:block}</style></head>
+<body><canvas id="c" width="1280" height="720"></canvas>
+<script type="module">
+import * as THREE from '../lib/three.module.min.js';
+import { GLTFLoader } from '../lib/three-addons/GLTFLoader.js';
+const q = new URLSearchParams(location.search);
+const file = q.get('m') || 'Rogue_Hooded';
+const anims = (q.get('a') || 'Idle,Running_A,Running_B,Jump_Start,Jump_Idle,Jump_Land,1H_Melee_Attack_Slice_Horizontal,Unarmed_Melee_Attack_Punch_A').split(',');
+const yaw = +(q.get('yaw') || 1.1), zoom = +(q.get('zoom') || 1);
+const cv = document.getElementById('c'), g2 = cv.getContext('2d');
+const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+r.setClearColor(0, 0); r.outputColorSpace = THREE.SRGBColorSpace; r.setSize(160, 200, false);
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x5a4a3a, 1.4));
+const key = new THREE.DirectionalLight(0xfff0d8, 2.4); key.position.set(-2, 4, 4); scene.add(key);
+const rim = new THREE.DirectionalLight(0xbfe2ff, 1.6); rim.position.set(3, 2, -4); scene.add(rim);
+const cam = new THREE.OrthographicCamera(-1.6 / zoom, 1.6 / zoom, 1.75 / zoom, -1.45 / zoom, 0.1, 50); cam.position.set(0, 1.2, 10); cam.lookAt(0, 1.2, 0);
+new GLTFLoader().load(`../assets/models/${file}.glb`, (gltf) => {
+  const model = gltf.scene; scene.add(model);
+  const names = gltf.animations.map((a) => `${a.name}:${a.duration.toFixed(2)}`);
+  const nodes = []; model.traverse((o) => nodes.push(`${o.type}:${o.name}${o.visible ? '' : '(hidden)'}`));
+  const box = new THREE.Box3().setFromObject(model);
+  window.__info = { anims: names, nodes, box: [box.min.toArray().map((v) => +v.toFixed(2)), box.max.toArray().map((v) => +v.toFixed(2))] };
+  const show = (q.get('w') || '').split(',');
+  model.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && o.name !== 'Rogue_Cape') o.visible = show.includes(o.name); });
+  const mixer = new THREE.AnimationMixer(model);
+  const N = +(q.get('n') || 4);
+  model.rotation.y = yaw;
+  let col = 0, row = 0;
+  for (const an of anims) {
+    const clip = THREE.AnimationClip.findByName(gltf.animations, an);
+    if (!clip) { g2.fillText('missing ' + an, col * 160 + 4, row * 240 + 20); col++; continue; }
+    mixer.stopAllAction(); const act = mixer.clipAction(clip); act.play();
+    for (let k = 0; k < N; k++) {
+      mixer.setTime(clip.duration * (k / N));
+      r.render(scene, cam);
+      g2.drawImage(r.domElement, col * 160, row * 240);
+      g2.fillStyle = '#123'; g2.fillText(`${an.slice(-22)} ${(clip.duration * (k / N)).toFixed(2)}s`, col * 160 + 4, row * 240 + 214);
+      col++; if (col >= 8) { col = 0; row++; }
+    }
+  }
+  window.__done = true;
+}, undefined, (e) => { window.__info = { error: String(e) }; window.__done = true; });
+</script></body></html>

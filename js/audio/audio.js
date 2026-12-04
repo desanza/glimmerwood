@@ -1,5 +1,10 @@
-// Glimmerwood audio: every sound and every song is synthesized live with WebAudio.
-// No samples, no dependencies. Plain ES module.
+// Glimmerwood audio. Sound effects are synthesized live with WebAudio. Music is recorded: one MP3
+// per song id in assets/music (all CC0, see LICENSES.txt there), with the older synthesized songs
+// kept as the stand-in while a file loads or if it cannot be loaded. No dependencies. Plain ES module.
+//
+// Music ids: 'title', 'forest', 'canopy', 'tense', 'chase', 'boss', 'coast', 'crypt' (looping recordings) and
+// 'results' (a short fanfare, played once). 'groove' is still the synthesized song.
+// playMusic(id) crossfades to the new track; asking for the track that is already playing does nothing.
 //
 // Behaviour notes for the game code:
 // - Every method is safe to call at any time. Before unlock() (or without WebAudio) they do
@@ -735,6 +740,133 @@ function duckMusic(amount, seconds) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// recorded music: one MP3 per song id in assets/music (all CC0, listed in LICENSES.txt there).
+// A track is downloaded and decoded the first time it is asked for, then looped on the same music
+// bus as the synth songs, so the music volume, mute and ducking all apply. Tracks crossfade into
+// each other. While a file is still loading, or if it cannot be loaded, the synth song named in
+// `synth` plays instead. Add ?synthmusic to the page address to turn the recordings off.
+const TRACKS = {
+  title: { file: 'title.mp3', synth: 'title', next: ['forest'] },      // menus
+  forest: { file: 'forest.mp3', synth: 'forest', next: ['tense'] },    // world 1
+  canopy: { file: 'canopy.mp3', synth: 'forest', next: ['tense'] },    // world 2
+  tense: { file: 'tense.mp3', synth: 'boss' },                         // hard stretches
+  chase: { file: 'chase.mp3', synth: 'chase', next: ['boss'] },        // world 3
+  boss: { file: 'boss.mp3', synth: 'boss' },                           // world 3, second half
+  coast: { file: 'coast.mp3', synth: 'title' },                        // world 4
+  crypt: { file: 'crypt.mp3', synth: 'boss', next: ['boss'] },         // world 5 (its boss fight switches to 'boss')
+  results: { file: 'results.mp3', synth: null, once: true },           // short fanfare, played once
+};
+const FILE_TRIM = 1.4;        // recording level into the music bus (the files are levelled to about -16 LUFS)
+const XFADE = 0.5;            // seconds: crossfade between tracks
+const KEEP_DECODED = 3;       // decoded tracks kept in memory (roughly 35 MB each); the rest are decoded again when needed
+const NO_FILES = typeof location !== 'undefined' && /[?&]synthmusic\b/.test((location && location.search) || '');
+let TRACK_BASE = 'assets/music/';
+try { TRACK_BASE = new URL('../../assets/music/', import.meta.url).href; } catch (_) { /* keep the relative path */ }
+const TR = {};                // id -> { bytes, buf, fetching, promise, failedAt, loopStart, loopEnd, used }
+let F = null;                 // playing recording: { id, src, g, t0 }
+let wantId = null;            // the song the game asked for last
+let reqSeq = 0, useClock = 0;
+
+const isTrack = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(TRACKS, id);
+const hasTrack = (id) => !NO_FILES && isTrack(id) && typeof fetch === 'function';
+const trackRec = (id) => TR[id] || (TR[id] = { bytes: null, buf: null, fetching: null, promise: null, failedAt: -1e9, loopStart: 0, loopEnd: 0, used: 0 });
+const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+
+function fetchTrack(id) {                              // download only: needs no AudioContext
+  const r = trackRec(id);
+  if (r.bytes) return Promise.resolve(r.bytes);
+  if (r.fetching) return r.fetching;
+  if (nowMs() - r.failedAt < 15000) return Promise.reject(new Error('music file failed a moment ago: ' + id));
+  r.fetching = fetch(TRACK_BASE + TRACKS[id].file)
+    .then((res) => { if (!res.ok) throw new Error('music file ' + TRACKS[id].file + ': HTTP ' + res.status); return res.arrayBuffer(); })
+    .then((ab) => { r.bytes = ab; r.fetching = null; return ab; }, (e) => { r.fetching = null; r.failedAt = nowMs(); throw e; });
+  return r.fetching;
+}
+function decodeBytes(ab) {
+  return new Promise((res, rej) => {
+    try { const p = ctx.decodeAudioData(ab, res, rej); if (p && typeof p.then === 'function') p.then(res, rej); } catch (e) { rej(e); }
+  });
+}
+function loadTrack(id) {                               // download + decode
+  const r = trackRec(id);
+  if (r.buf) return Promise.resolve(r);
+  if (r.promise) return r.promise;
+  if (nowMs() - r.failedAt < 15000) return Promise.reject(new Error('music file failed a moment ago: ' + id));
+  r.promise = fetchTrack(id).then((ab) => decodeBytes(ab.slice(0))).then((buf) => {
+    r.promise = null; r.buf = buf;
+    // an MP3 carries a few milliseconds of silence at both ends: loop inside them, so there is no gap
+    const d = buf.getChannelData(0), n = d.length, sr = buf.sampleRate, lim = Math.min(n >> 1, Math.floor(sr * 0.2));
+    let a = 0, z = n;
+    while (a < lim && Math.abs(d[a]) < 0.002) a++;
+    while (z > n - lim && Math.abs(d[z - 1]) < 0.002) z--;
+    r.loopStart = a < lim ? a / sr : 0; r.loopEnd = z > n - lim ? z / sr : n / sr;
+    return r;
+  }, (e) => { r.promise = null; r.failedAt = nowMs(); throw e; });
+  return r.promise;
+}
+function dropOldTracks() {
+  const live = Object.keys(TR).filter((id) => TR[id].buf).sort((a, b) => TR[a].used - TR[b].used);
+  let extra = live.length - KEEP_DECODED;
+  for (const id of live) {
+    if (extra <= 0) break;
+    if ((F && F.id === id) || id === wantId) continue;
+    TR[id].buf = null; extra--;                        // the downloaded bytes stay, so it can be decoded again
+  }
+}
+function fadeTrack(f, fade) {
+  const now = ctx.currentTime, p = f.g.gain, d = Math.max(0.01, fade);
+  try { p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.linearRampToValueAtTime(0, now + d); f.src.stop(now + d + 0.05); } catch (_) { /* ok */ }
+  if (F === f) F = null;
+}
+function playTrack(id, fadeIn) {
+  const r = trackRec(id), def = TRACKS[id], now = ctx.currentTime;
+  const fade = (M || F) ? Math.max(XFADE, num(fadeIn, 0)) : Math.max(0.02, num(fadeIn, 0.3));
+  if (M) { fadeSong(M, fade); M = null; }
+  if (F) fadeTrack(F, fade);
+  const src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = r.buf;
+  if (!def.once) { src.loop = true; src.loopStart = r.loopStart; src.loopEnd = r.loopEnd; }
+  g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(FILE_TRIM, now + fade);
+  src.connect(g); g.connect(B.mus.dry);
+  const f = { id, src, g, t0: now };
+  src.onended = () => { try { src.disconnect(); g.disconnect(); } catch (_) { /* ok */ } if (F === f) F = null; };
+  src.start(now, r.loopStart);
+  F = f; r.used = ++useClock;
+  dropOldTracks();
+  for (const nx of def.next || []) if (hasTrack(nx)) fetchTrack(nx).catch(() => {});   // warm up what usually comes next
+}
+function synthFallback(id, fadeIn) {
+  const sid = TRACKS[id] && TRACKS[id].synth;
+  if (F) fadeTrack(F, XFADE);
+  if (!sid || !getSong(sid)) { if (M) { fadeSong(M, XFADE); M = null; } return; }
+  if (M && M.id === sid) return;
+  startSong(sid, 0, Math.max(XFADE, num(fadeIn, 0.3)));
+}
+// the one way in for playMusic(): picks the recording, or the synth song when there is none
+function requestMusic(id, fromBeat, fadeIn) {
+  const seq = ++reqSeq;
+  pendingMusic = null;
+  if (!hasTrack(id)) {
+    const sid = getSong(id) ? id : (isTrack(id) ? TRACKS[id].synth : null);
+    if (!sid || !getSong(sid)) return;
+    wantId = id;
+    if (F) fadeTrack(F, Math.max(0.15, num(fadeIn, 0.3)));
+    if (sid === id || !(M && M.id === sid)) startSong(sid, fromBeat, fadeIn);
+    return;
+  }
+  wantId = id;
+  if (F && F.id === id) { if (M) { fadeSong(M, XFADE); M = null; } return; }      // already playing: carry on
+  if (trackRec(id).buf) { playTrack(id, fadeIn); return; }
+  const mine = () => seq === reqSeq && wantId === id && ctx && B;
+  let settled = false;
+  loadTrack(id).then(() => { settled = true; if (mine()) playTrack(id, fadeIn); },
+    (e) => { settled = true; warn(e); if (mine()) synthFallback(id, fadeIn); });
+  // give the file a moment before falling back: longer when other music is still playing meanwhile.
+  // If it is already downloaded and only being decoded it is a moment away, so no stand-in then.
+  setTimeout(() => { if (!settled && mine() && !trackRec(id).bytes) synthFallback(id, fadeIn); }, (M || F) ? 2500 : 1500);
+}
+
+// ---------------------------------------------------------------------------------------------
 // key helpers for melodic sfx (follow the playing song's key)
 function keyInfo() {
   const s = M && M.song;
@@ -754,9 +886,50 @@ const META = {
   punch: [0.8, 0.05], hit: [0.58, 0.08], stomp: [0.6, 0.08], pop: [0.5, 0.2], glimmer: [0.45, 0.3], glimmer_big: [0.5, 0.35],
   jar_break: [0.5, 0.15], free: [0.55, 0.25], bounce: [0.5, 0.12], checkpoint: [0.55, 0.35], heart: [0.55, 0.25], hurt: [0.5, 0.08],
   death: [0.4, 0.15], respawn: [0.5, 0.35], crumble: [0.55, 0.12], roar: [0.75, 0.2], crash: [0.75, 0.15], whoosh: [0.7, 0.08],
+  slash: [0.8, 0.06], shoot: [0.6, 0.06], bones: [0.5, 0.12], boom: [0.42, 0.22], weapon: [0.5, 0.3],
   bird: [0.2, 0.45], splash: [0.5, 0.15], ui_move: [0.3, 0.02], ui_select: [0.45, 0.15], ui_back: [0.4, 0.08], pause: [0.45, 0.12], win: [0.6, 0.2], medal: [0.5, 0.35],
 };
 const SFX = {
+  // blade swing: a fast airy sweep with a thin metal ring
+  slash(v, t, p) {
+    const { f } = hiss(v, 'white', t, { f: 900 * p, Q: 2.4, peak: 1, a: 0.008, d: 0.13 });
+    f.frequency.setValueAtTime(900 * p, t); f.frequency.exponentialRampToValueAtTime(5200 * p, t + 0.07); f.frequency.exponentialRampToValueAtTime(1800 * p, t + 0.15);
+    fm(v, 1900 * p, t + 0.02, { ratio: 2.76, index: 1.4, idxDecay: 0.08, peak: 0.16, d: 0.22 });
+    tone(v, 'sine', 420 * p, t, { to: 180 * p, glide: 0.09, peak: 0.18, a: 0.004, d: 0.08 });
+  },
+  // crossbow: a string twang, a wooden click and the bolt hissing away
+  shoot(v, t, p) {
+    tone(v, 'triangle', 620 * p, t, { to: 210 * p, glide: 0.07, peak: 0.8, a: 0.001, d: 0.12 });
+    tone(v, 'square', 1240 * p, t, { to: 400 * p, glide: 0.05, peak: 0.16, a: 0.001, d: 0.05, lp: 3000 });
+    hiss(v, 'white', t, { type: 'highpass', f: 3000, peak: 0.4, a: 0.001, d: 0.03 });
+    hiss(v, 'pink', t + 0.02, { f: 1800 * p, to: 700 * p, glide: 0.16, Q: 1.5, peak: 0.35, a: 0.01, d: 0.16 });
+  },
+  // skeleton: a dry rattle of small hollow knocks
+  bones(v, t, p) {
+    for (let k = 0; k < 6; k++) {
+      const tt = t + k * 0.028 + rnd(0, 0.014), f = rnd(700, 1900) * p * (1 - k * 0.06);
+      tone(v, 'triangle', f, tt, { to: f * 0.7, glide: 0.03, peak: rnd(0.35, 0.7), a: 0.001, d: 0.035 });
+      hiss(v, 'white', tt, { f: f * 2.2, Q: 6, peak: 0.25, a: 0.001, d: 0.02 });
+    }
+    tone(v, 'sine', 190 * p, t, { to: 110 * p, glide: 0.06, peak: 0.3, a: 0.002, d: 0.08 });
+  },
+  // a kill: a soft thump, a burst of air and a bright spray of bell notes in the song's key
+  boom(v, t, p) {
+    tone(v, 'sine', 170 * p, t, { to: 48 * p, glide: 0.2, peak: 1, a: 0.002, d: 0.3 });
+    hiss(v, 'white', t, { type: 'lowpass', f: 5200, to: 700, glide: 0.25, Q: 0.7, peak: 0.7, a: 0.002, d: 0.28 });
+    hiss(v, 'white', t, { type: 'highpass', f: 5000, peak: 0.3, a: 0.001, d: 0.09 });
+    const r = kroot(72), iv = keyInfo().minor ? [0, 3, 7, 12, 15, 19] : [0, 4, 7, 12, 16, 19];
+    iv.forEach((i, k) => fm(v, mtof(r + i) * p, t + 0.03 + k * 0.035, { ratio: 3.5, index: 1.0, idxDecay: 0.25, peak: 0.2, d: 0.5 }));
+    for (let k = 0; k < 5; k++) { const f = rnd(1800, 4200) * p; tone(v, 'sine', f, t + 0.08 + rnd(0, 0.25), { to: f * 1.5, glide: 0.04, peak: rnd(0.06, 0.14), a: 0.001, d: 0.05 }); }
+  },
+  // weapon pickup: a metal shing, then a rising three-note flourish
+  weapon(v, t, p) {
+    fm(v, 1320 * p, t, { ratio: 2.76, index: 2.2, idxDecay: 0.18, peak: 0.3, d: 0.6 });
+    hiss(v, 'white', t, { type: 'highpass', f: 5200, peak: 0.25, a: 0.004, d: 0.2 });
+    const r = kroot(72);
+    [0, 7, 12].forEach((iv, i) => fm(v, mtof(r + iv) * p, t + 0.07 + i * 0.07, { ratio: 2, index: 0.8, idxDecay: 0.3, peak: 0.32, d: 0.5 }));
+    tone(v, 'triangle', mtof(r - 12) * p, t + 0.07, { peak: 0.25, a: 0.005, d: 0.3 });
+  },
   // a little bird call: 2-5 quick whistled notes that slide up or down
   bird(v, t, p) {
     const n = 2 + Math.floor(Math.random() * 4), base = (2300 + Math.random() * 1500) * p, up = Math.random() > 0.4;
@@ -1041,7 +1214,7 @@ export const audio = {
         const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
         s.connect(ctx.destination); s.onended = () => s.disconnect(); s.start(0);
       }
-      if (pendingMusic) { const p = pendingMusic; pendingMusic = null; startSong(p.id, p.fromBeat, p.fadeIn); }
+      if (pendingMusic) { const p = pendingMusic; pendingMusic = null; requestMusic(p.id, p.fromBeat, p.fadeIn); }
     } catch (e) { warn(e); }
   },
 
@@ -1095,24 +1268,29 @@ export const audio = {
 
   playMusic(id, { fromBeat = 0, fadeIn = 0.3 } = {}) {
     try {
-      if (!getSong(id)) return;
-      if (!ctx || !B) { if (AC) pendingMusic = { id, fromBeat, fadeIn }; return; }
-      startSong(id, fromBeat, fadeIn);
+      if (!getSong(id) && !isTrack(id)) return;
+      if (!ctx || !B) {
+        if (AC) { pendingMusic = { id, fromBeat, fadeIn }; if (hasTrack(id)) fetchTrack(id).catch(() => {}); }   // start the download early
+        return;
+      }
+      requestMusic(id, fromBeat, fadeIn);
     } catch (e) { warn(e); }
   },
 
   stopMusic({ fadeOut = 0.4 } = {}) {
     try {
-      pendingMusic = null;
-      if (!ctx || !M) return;
-      fadeSong(M, Math.max(0, num(fadeOut, 0.4)));
-      M = null;
+      pendingMusic = null; wantId = null; reqSeq++;
+      if (!ctx) return;
+      const fo = Math.max(0, num(fadeOut, 0.4));
+      if (F) fadeTrack(F, fo);
+      if (M) { fadeSong(M, fo); M = null; }
     } catch (e) { warn(e); }
   },
 
   musicBeat() {
     try {
-      if (!ctx || !M) return -1;
+      if (!ctx) return -1;
+      if (!M) return F ? (ctx.currentTime - F.t0) * 2 : -1;     // a recording: a steady 120 a minute (nothing is timed to it)
       const lat = ctx.outputLatency || ctx.baseLatency || 0;
       let b = (ctx.currentTime - lat - M.t0) / M.spb;
       if (!(b >= M.fromBeat)) b = M.fromBeat;
@@ -1123,13 +1301,25 @@ export const audio = {
 
   musicInfo(id) {
     try {
-      const s = getSong(id);
+      const s = getSong(id) || (isTrack(id) ? getSong(TRACKS[id].synth) : null);
       if (!s) return null;
       return { bpm: s.bpm, beatsPerBar: 4, bars: s.bars, loop: s.loop, key: s.key, mode: s.mode, scale: s.scale.slice(), sections: s.sections.map((x) => ({ ...x })) };
     } catch (e) { warn(e); return null; }
   },
 
-  currentMusic() { return M ? M.id : pendingMusic ? pendingMusic.id : null; },
+  // for checks and the sound test page: what is really sounding right now
+  musicState() {
+    return {
+      want: wantId, file: F ? F.id : null, synth: M ? M.id : null, pending: pendingMusic ? pendingMusic.id : null,
+      decoded: Object.keys(TR).filter((id) => TR[id].buf), downloaded: Object.keys(TR).filter((id) => TR[id].bytes),
+      loop: F ? [+trackRec(F.id).loopStart.toFixed(4), +trackRec(F.id).loopEnd.toFixed(4)] : null,
+    };
+  },
+  sfxNames() { return Object.keys(SFX); },
+  musicIds() { return Object.keys(TRACKS).concat(Object.keys(SONG_DEFS).filter((id) => !isTrack(id))); },
+
+  // the song the game asked for last (a recording may still be loading, with its synth stand-in playing)
+  currentMusic() { return wantId || (M ? M.id : pendingMusic ? pendingMusic.id : null); },
 
   setMuted(m) {
     muted = !!m;

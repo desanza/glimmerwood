@@ -1,0 +1,10 @@
+{
+  "name": "moya-the-wild-between",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MOYA: The Wild Between. A static browser game; the only server code is the leaderboard function in netlify/functions.",
+  "type": "module",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12"
+  }
+}

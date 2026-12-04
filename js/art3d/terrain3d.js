@@ -5,6 +5,55 @@
 import { THREE, getRenderer, getEnv, renderScene } from './r3.js';
 import { T, GROUND, STONE, LOG, PLANK, THORN, Level } from '../game/level.js';
 import { hash2 } from '../engine/util.js';
+import { GLTFLoader } from '../../lib/three-addons/GLTFLoader.js';
+
+// ---- model props from free packs (KayKit, CC0): one file, loaded once ----
+let PROPS = null, propsLoading = null;
+export function loadProps() {
+  if (propsLoading) return propsLoading;
+  if (/[?&](art2d|noprops)/.test(location.search) || !getRenderer()) return (propsLoading = Promise.resolve(false));
+  propsLoading = new Promise((resolve) => {
+    new GLTFLoader().load(new URL('../../assets/models/props.glb', import.meta.url).href, (gltf) => {
+      const reg = {};
+      for (const k of [...gltf.scene.children]) {
+        k.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });
+        k.position.set(0, 0, 0);
+        reg[k.name] = k;
+      }
+      PROPS = reg; resolve(true);
+    }, undefined, () => resolve(false));
+  });
+  return propsLoading;
+}
+const H = Math.PI / 2;
+// [name, px per model unit, free tiles needed above, weight, options]
+const KIT = {
+  crypt: { rate: 0.82, list: [
+    ['post_lantern', 32, 3, 5, { yaw: H, flip: true, light: [38, 80, 'glowOrange', 1.0] }], ['lantern_standing', 36, 1, 2, { light: [0, 16, 'glowOrange', 0.6] }],
+    ['skull_candle', 30, 1, 3, { light: [2, 30, 'glowOrange', 0.5] }], ['candle_triple', 36, 1, 2, { light: [2, 26, 'glowOrange', 0.45] }],
+    ['barrel_large', 29, 2, 3, {}], ['barrel_small_stack', 29, 2, 2, {}], ['crates_stacked', 27, 2, 2, { spin: 0.5 }], ['chest_gold', 29, 1, 1, { light: [0, 22, 'glowGold', 0.5] }], ['coin_stack_large', 24, 1, 1, {}],
+    ['gravestone', 32, 2, 4, { spin: 0.3 }], ['grave_A', 30, 2, 3, {}], ['coffin_decorated', 27, 1, 2, { yaw: H }], ['ribcage', 34, 1, 2, { dy: 0.39, spin: 1 }], ['post_skull', 32, 3, 2, { yaw: H, flip: true }],
+    ['tree_dead_large', 30, 4, 2, { flip: true }], ['tree_dead_medium', 30, 3, 2, { flip: true }], ['pillar_decorated', 30, 3, 3, {}], ['arch_gate', 30, 4, 1.5, { wide: 1 }], ['crypt', 24, 5, 1, { wide: 2 }], ['rubble_large', 13, 2, 1, { wide: 1 }],
+  ] },
+  sky: { rate: 0.5, list: [
+    ['tree_single_A', 150, 4, 4, { dy: 0.08, spin: 3 }], ['tree_single_B', 150, 4, 3, { dy: 0.08, spin: 3 }], ['trees_A_medium', 100, 3, 2, { wide: 1, spin: 3 }], ['rock_single_C', 190, 1, 2, { spin: 3 }], ['rock_single_E', 190, 1, 2, { spin: 3 }],
+    ['building_destroyed', 110, 3, 0.8, { wide: 2 }], ['barrel_large', 27, 2, 0.7, {}], ['crates_stacked', 25, 2, 0.7, { spin: 0.5 }], ['tent', 150, 2, 0.5, { wide: 1 }], ['wheelbarrow', 230, 1, 0.5, { yaw: H }],
+  ] },
+  ruins: { rate: 0.5, list: [
+    ['tree_dead_large', 30, 4, 2, { flip: true }], ['tree_dead_medium', 30, 3, 2, { flip: true }], ['rock_single_C', 190, 1, 2, { spin: 3 }], ['rock_single_E', 190, 1, 2, { spin: 3 }], ['building_destroyed', 110, 3, 1.5, { wide: 2 }],
+    ['barrel_large', 27, 2, 1, {}], ['barrel_small_stack', 27, 2, 1, {}], ['crates_stacked', 25, 2, 1, { spin: 0.5 }], ['arch_gate', 30, 4, 1, { wide: 1 }], ['gravestone', 32, 2, 1, { spin: 0.3 }],
+    ['post_lantern', 32, 3, 1.5, { yaw: H, flip: true, light: [38, 80, 'glowOrange', 0.9] }], ['rubble_large', 13, 2, 1, { wide: 1 }], ['tree_single_A', 150, 4, 1.5, { dy: 0.08, spin: 3 }], ['pillar_decorated', 30, 3, 1, {}],
+  ] },
+  festival: { rate: 0.45, list: [
+    ['post_lantern', 32, 3, 4, { yaw: H, flip: true, light: [38, 80, 'glowOrange', 1.0] }], ['lantern_standing', 36, 1, 2, { light: [0, 16, 'glowOrange', 0.6] }], ['tree_single_A', 150, 4, 3, { dy: 0.08, spin: 3 }], ['tree_single_B', 150, 4, 2, { dy: 0.08, spin: 3 }],
+    ['trees_A_medium', 100, 3, 1.5, { wide: 1, spin: 3 }], ['rock_single_C', 190, 1, 2, { spin: 3 }], ['rock_single_E', 190, 1, 1.5, { spin: 3 }], ['barrel_large', 27, 2, 1, {}], ['tent', 150, 2, 0.7, { wide: 1 }],
+  ] },
+  coast: { rate: 0.42, list: [
+    ['rock_single_C', 190, 1, 3, { spin: 3 }], ['rock_single_E', 190, 1, 3, { spin: 3 }], ['chest_gold', 29, 1, 1.5, { light: [0, 22, 'glowGold', 0.6] }], ['coin_stack_large', 24, 1, 1, {}], ['barrel_large', 27, 2, 1.5, { spin: 0.4 }],
+    ['barrel_small_stack', 27, 2, 1, {}], ['ribcage', 34, 1, 1, { dy: 0.39, spin: 1 }], ['rubble_large', 13, 2, 1, { wide: 1 }], ['pillar_decorated', 30, 3, 1, {}], ['coffin_decorated', 27, 1, 0.6, { yaw: H }],
+  ] },
+};
+for (const k in KIT) KIT[k].total = KIT[k].list.reduce((a, c) => a + c[3], 0);
 
 const CHUNK_TILES = 16, M = 48, D = 58, K = 0.27, TAU = Math.PI * 2;
 const SHADOWS = !/[?&]noshadow/.test(location.search);
@@ -15,6 +64,7 @@ const LOOKS = {
   festival: { stone: [112, 108, 178], earth: [84, 66, 140], deep: [34, 24, 66], moss: [56, 186, 158], mossHi: [150, 246, 214], grass: [0x62d8b4, 0x2f9e8a, 0xa8ffe0], flowers: [0xffd84a, 0x9be7ff, 0xff8fc0], key: 0xc2d2ff, keyI: 2.1, sky: 0x9a8ae8, ground: 0x2c2258, hemiI: 1.05, vine: 0x2a8a78, bark: 0x8a78c8, canopy: [0x2f7f9a, 0x38a0a8, 0x4fc4b4], caps: [0x7ad8ff, 0xff7ad0, 0xc08aff], capGlow: 0x5a3aa0, props: { tree: 0.9, pillar: 0.95, plant: 0.82, shroom: 0.86, lamp: 0.9 } },
 };
 LOOKS.coast = { stone: [150, 196, 190], earth: [196, 176, 138], deep: [28, 74, 96], moss: [62, 176, 146], mossHi: [176, 244, 206], grass: [0x3fb890, 0x2f8f7c, 0x86e6b8], flowers: [0xff7aa8, 0xffb04a, 0xfff0a0, 0xc08aff], key: 0xc8f6ff, keyI: 2.3, sky: 0x86dcea, ground: 0x1c5062, hemiI: 1.05, vine: 0x2f8a5a, bark: 0xffb0a0, canopy: [0xff6f9c, 0xffa04a, 0xffd06a], caps: [0xff7ad0, 0x7ad8ff, 0xffc04a], capGlow: 0x402a60, props: { tree: 0.86, pillar: 0.8, plant: 0.72, shroom: 0.9 } };
+LOOKS.crypt = { stone: [104, 108, 142], earth: [84, 74, 104], deep: [18, 14, 34], moss: [44, 150, 142], mossHi: [130, 244, 226], grass: [0x4fe0c8, 0x2a8f8c, 0x9af4e0], flowers: [0x7ad8ff, 0xc08aff, 0x8ff0d0], key: 0xaebcff, keyI: 1.9, sky: 0x6a64b0, ground: 0x1c1630, hemiI: 0.8, vine: 0x2a7a78, bark: 0x6a5a8a, canopy: [0x2a5a7a, 0x2f7a8a, 0x3f9aa0], caps: [0x7ad8ff, 0xc08aff, 0xff7ad0], capGlow: 0x4a2a90, props: { tree: 2, pillar: 0.62, plant: 0.93, shroom: 0.8, lamp: 0.78 } };
 LOOKS.forest = LOOKS.sky;
 
 const rgb = (c, k = 1) => `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`;
@@ -189,7 +239,8 @@ function geos() {
 }
 
 // ---- one chunk ----
-function buildChunk(level, S, tx0, tx1, minRow) {
+function buildChunk(level, S, tx0, tx1, minRow, themeName) {
+  const kit = PROPS ? KIT[themeName] : null, models = [], lights = [];
   const G = geos(), L = S.L, group = new THREE.Group();
   const stoneQ = new Quads(), earthQ = new Quads(), mossQ = new Quads(), glyphQ = new Quads();
   const blobs = new Inst(G.sphere, S.blob), blades = new Inst(G.blade, S.blade, false), flowers = new Inst(G.sphere, S.flower, false);
@@ -284,7 +335,23 @@ function buildChunk(level, S, tx0, tx1, minRow) {
         // bigger scenery standing behind the path: trees, broken pillars, arches, leafy plants, mushrooms, lamps
         const pr = hash2(tx, ty, 101), pr2 = hash2(tx, ty, 103), pr3 = hash2(tx, ty, 107), free = room(tx, ty), PP = L.props, cx = x0 + T / 2;
         const flat = filled(tx - 1, ty) && filled(tx + 1, ty) && !filled(tx - 1, ty - 1) && !filled(tx + 1, ty - 1);
-        if (flat && tx % 3 === 0) {
+        // a modelled prop (barrel, lantern post, gravestone, tree...) where one fits
+        let placed = false;
+        if (flat && tx % 3 === 0 && kit && hash2(tx, ty, 131) < kit.rate) {
+          let pick = hash2(tx, ty, 137) * kit.total, m = null;
+          for (const c of kit.list) { pick -= c[3]; if (pick <= 0) { m = c; break; } }
+          const o4 = m ? m[4] : null;
+          let fits = m && PROPS[m[0]] && free >= m[2];
+          if (fits && o4.wide) for (let k = 2; k <= o4.wide + 1 && fits; k++) fits = filled(tx - k, ty) && filled(tx + k, ty) && !filled(tx - k, ty - 1) && !filled(tx + k, ty - 1) && room(tx - k + 1, ty) >= m[2] && room(tx + k - 1, ty) >= m[2];
+          if (fits) {
+            const o = PROPS[m[0]].clone(true), sc = m[1] * (0.93 + pr * 0.14), side = o4.flip && pr2 > 0.5 ? -1 : 1;
+            o.scale.setScalar(sc); o.position.set(cx, yT + (o4.dy || 0) * sc - 1, zB + 2);
+            o.rotation.y = (o4.yaw || 0) * side + (o4.spin ? (pr3 - 0.5) * o4.spin : 0);
+            models.push(o); placed = true;
+            if (o4.light) lights.push({ x: cx + o4.light[0] * side, y: -(yT + o4.light[1]) + K * (zB + 2), key: o4.light[2], s: o4.light[3] });
+          }
+        }
+        if (flat && tx % 3 === 0 && !placed) {
           if (pr > PP.tree && free >= 5 && t === GROUND) {
             const hgt = 120 + pr2 * 70, lean = (pr3 - 0.5) * 0.3;
             trunks.add(cx, yT - 2, zB, 10, hgt, 10, 0, 0, lean);
@@ -319,6 +386,8 @@ function buildChunk(level, S, tx0, tx1, minRow) {
   const gm = glyphQ.mesh(S.glyph); if (gm) { gm.castShadow = false; gm.renderOrder = 2; group.add(gm); }
   for (const m of [stoneQ.mesh(S.stone), earthQ.mesh(S.earth), mossQ.mesh(S.moss), blobs.mesh(), blades.mesh(), flowers.mesh(), vines.mesh(), leaves.mesh(), thorns.mesh(), tips.mesh(), logs.mesh(), ends.mesh(), planks.mesh(), trunks.mesh(), drums.mesh(), slabs.mesh(), caps.mesh(), lamps.mesh(), foliage.mesh()]) if (m) group.add(m);
   // tilt: shear so +Z (towards the viewer) drops down the screen and the top faces show
+  for (const o of models) group.add(o);
+  group.userData.lights = lights;
   group.matrixAutoUpdate = false;
   group.matrix.set(1, 0, 0, 0, 0, 1, -K, 0, 0, 0, 1, 0, 0, 0, 0, 1);
   return group;
@@ -328,7 +397,9 @@ function lightRig(scene, L, opts = {}) {
   if (opts.env) { scene.environment = getEnv(); scene.environmentIntensity = 0.3; }
   const key = new THREE.DirectionalLight(L.key, L.keyI); scene.add(key); scene.add(key.target);
   key.castShadow = opts.shadows === undefined ? SHADOWS : opts.shadows; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0008; key.shadow.normalBias = 1.2; key.shadow.radius = 3;
-  scene.add(new THREE.HemisphereLight(L.sky, L.ground, L.hemiI * (opts.env ? 1 : 1.25)));
+  // strong sun, modest sky fill: lit tops against shaded faces give the scene its contrast
+  key.intensity = L.keyI * 1.18;
+  scene.add(new THREE.HemisphereLight(L.sky, L.ground, L.hemiI * (opts.env ? 0.8 : 0.92)));
   return key;
 }
 
@@ -341,7 +412,7 @@ export function prewarmTerrain() {
     const level = new Level({ map: ['........', '..o.....', '.==.--.^', '########', 'RRRR####', 'RRRR####'] });
     const S = surfaces('sky'), scene = new THREE.Scene();
     lightRig(scene, S.L);
-    const group = buildChunk(level, S, 0, 7, 0);
+    const group = buildChunk(level, S, 0, 7, 0, 'sky');
     scene.add(group);
     const cam = new THREE.OrthographicCamera(0, 400, 100, -300, 1, 3000); cam.position.set(0, 0, 1500);
     return r.compileAsync(scene, cam).catch(() => {});
@@ -352,7 +423,7 @@ export function bakeTerrain3D(level, themeName, scale, opts = {}) {
   if (/[?&]art2d/.test(location.search) || !getRenderer()) return null;
   try {
     const tS = performance.now();
-    const S = surfaces(themeName), L = S.L, chunks = [];
+    const S = surfaces(themeName), L = S.L, chunks = [], lights = [];
     const prof = { surfaces: performance.now() - tS, build: 0, render: 0, copy: 0, n: 0 };
     window.__terrainProf = prof;
     const scene = new THREE.Scene();
@@ -370,7 +441,8 @@ export function bakeTerrain3D(level, themeName, scale, opts = {}) {
       const x0 = tx0 * T - M, y0 = Math.max(-5 * T, (minRow - 5) * T), w = (tx1 - tx0 + 1) * T + 2 * M;
       const h = level.rows * T + (bottomFilled ? 90 : 40) - y0;
       let tA = performance.now();
-      const group = buildChunk(level, S, tx0, tx1, minRow);
+      const group = buildChunk(level, S, tx0, tx1, minRow, themeName);
+      for (const l of group.userData.lights) lights.push(l);
       scene.add(group);
       prof.build += performance.now() - tA; tA = performance.now();
       const cam = new THREE.OrthographicCamera(x0, x0 + w, -y0, -(y0 + h), 1, 3000);
@@ -387,8 +459,9 @@ export function bakeTerrain3D(level, themeName, scale, opts = {}) {
       out.s = scale; out.ox = 0; out.oy = 0; out.lw = w; out.lh = h;
       chunks.push({ canvas: out, x: x0, y: y0, w, h });
       scene.remove(group);
-      group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+      group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.geometry && !o.userData.shared) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
     }
+    chunks.lights = lights;
     return chunks;
   } catch (e) {
     console.warn('3D terrain failed, using the drawn terrain', e);

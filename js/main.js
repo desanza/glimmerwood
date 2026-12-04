@@ -2,12 +2,14 @@
 import { view } from './engine/view.js';
 import { input } from './engine/input.js';
 import { sound } from './game/sound.js';
+import { registerExtraLevels } from './game/levels2.js';
 import { BootScene } from './scenes/boot.js';
 import { TitleScene, SelectScene, ResultsScene } from './scenes/menus.js';
 import { PlayScene } from './scenes/play.js';
 import { HUDScene } from './scenes/hud.js';
 
 if (/[?&]timing/.test(location.search)) console.log(`@@main start (page ${Math.round(performance.now())})`);
+registerExtraLevels();
 if (view.isTouch) document.body.classList.add('is-touch');
 input.attach(document.getElementById('touch'));
 input.onFirstGesture = () => sound.unlock();

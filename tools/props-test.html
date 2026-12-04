@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Props test</title>
+<style>body{margin:0;background:#31406a;font:11px sans-serif}canvas{display:block}</style></head>
+<body><canvas id="c" width="1280" height="720"></canvas>
+<script type="module">
+import * as THREE from '../lib/three.module.min.js';
+import { GLTFLoader } from '../lib/three-addons/GLTFLoader.js';
+const cv = document.getElementById('c'), g2 = cv.getContext('2d');
+const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+r.setClearColor(0, 0); r.outputColorSpace = THREE.SRGBColorSpace; r.setSize(160, 180, false);
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x5a4a3a, 1.2));
+const key = new THREE.DirectionalLight(0xfff0d8, 2.4); key.position.set(-3, 5, 4); scene.add(key);
+const cam = new THREE.OrthographicCamera(-80, 80, 150, -30, 1, 2000); cam.position.set(0, 60, 600); cam.lookAt(0, 46, 0);
+new GLTFLoader().load('../assets/models/props.glb', (gltf) => {
+  const kids = [...gltf.scene.children];
+  window.__names = kids.map((k) => k.name);
+  kids.forEach((k, i) => {
+    const box = new THREE.Box3().setFromObject(k), size = box.getSize(new THREE.Vector3());
+    const s = size.y < 1.4 && size.x < 2 && /tree|rock|tent|flag|weapon|wheel|building|trees/.test(k.name) ? 120 : 32;
+    const holder = new THREE.Group(); holder.add(k); k.position.set(0, 0, 0); holder.scale.setScalar(s); holder.rotation.y = +(new URLSearchParams(location.search).get('yaw') || 0);
+    scene.add(holder); r.render(scene, cam); scene.remove(holder);
+    const col = i % 8, row = Math.floor(i / 8);
+    g2.drawImage(r.domElement, col * 160, row * 144, 160, 180);
+    g2.fillStyle = '#fff'; g2.fillText(`${k.name} @${s}`, col * 160 + 4, row * 144 + 140);
+    g2.fillText(`z ${box.min.z.toFixed(2)}..${box.max.z.toFixed(2)}`, col * 160 + 4, row * 144 + 12);
+  });
+  window.__done = true;
+});
+</script></body></html>

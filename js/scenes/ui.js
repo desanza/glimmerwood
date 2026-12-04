@@ -1,9 +1,10 @@
 // Shared UI: text styles, carved-wood buttons and panels, keyboard/gamepad/touch menus,
-// settings, save data and the local leaderboard.
+// settings and save data. The shared leaderboard client is js/game/board.js.
 import { input } from '../engine/input.js';
 import { sound } from '../game/sound.js';
 import { bimg } from '../engine/view.js';
 import { plankTex, panelTex } from '../art/menuart.js';
+import { nameBoxOpen, skipNameBox } from './namebox.js';
 
 export const INK = '#2a160a';      // dark bark brown used for outlines
 export const GOLD = '#ffd98a';
@@ -151,6 +152,25 @@ export function choiceRow(scene, y, label, getText, cycle, w = 520) {
   return c;
 }
 
+// A row with a label and a value that opens something when picked (for example the name box).
+export function actionRow(scene, y, label, getText, onPick, w = 520) {
+  const c = scene.add.container(0, y);
+  const hl = scene.add.rectangle(0, 0, w + 48, 42, 0xffc23a, 0.13).setVisible(false);
+  const lab = body(scene, -w / 2, 0, label, 22, CREAM, { ox: 0 });
+  const val = body(scene, w / 2 - 78, 0, '', 22, GOLD, { ox: 1, weight: '800' });
+  const tag = body(scene, w / 2, 0, 'change', 15, '#c9b29a', { ox: 1, weight: '800' });
+  const hit = scene.add.rectangle(0, 0, w + 20, 42, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+  const draw = () => { val.setText(getText()); val.setColor(c.hot ? '#fff3b0' : GOLD); lab.setColor(c.hot ? '#ffe9a8' : CREAM); tag.setColor(c.hot ? '#ffe9a8' : '#c9b29a'); };
+  hit.on('pointerover', () => { if (c.menu && c.menu.enabled) c.menu.focus(c.idx); });
+  hit.on('pointerdown', () => { if (c.menu) { if (!c.menu.enabled) return; c.menu.focus(c.idx, true); } sound.sfx('ui_select'); c.pick(); });
+  c.add([hl, lab, val, tag, hit]);
+  c.setHot = (hot) => { c.hot = hot; hl.setVisible(hot); draw(); };
+  c.pick = () => onPick(draw);
+  c.refresh = draw;
+  c.hot = false; draw();
+  return c;
+}
+
 // Up/down (or left/right) keyboard + gamepad navigation over focusable items.
 // Items need setHot(bool) and pick(); optional adjust(dir) reacts to left/right in vertical menus.
 export class Menu {
@@ -174,6 +194,11 @@ export class Menu {
   deactivate() { this.enabled = false; this.b.forEach((b) => b.setHot(false)); }
   update() {
     if (!this.enabled) return;
+    if (nameBoxOpen()) {                                   // the name box has the keyboard; a gamepad can only back out
+      this.armed = false;
+      if (input.pressed.back || input.pressed.pause) skipNameBox();
+      return;
+    }
     if (!this.armed) { this.armed = true; return; }
     const prev = this.h ? 'left' : 'up', next = this.h ? 'right' : 'down';
     if (input.pressed[prev]) this.focus(this.i - 1);
@@ -207,23 +232,6 @@ export function storeResult(id, r) {
   };
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private mode */ }
   return s[id];
-}
-
-// ------------------------------------------------------------------------------------ leaderboard
-// Local for now. To use a backend later, replace the body of getLeaderboard (and submit a row from
-// storeResult); the screens only depend on the row shape returned here.
-export const scoreOf = (seeds, time) => Math.max(0, Math.round(seeds * 100 + Math.max(0, 240 - time) * 25));
-const DEMO_ROWS = {
-  sky: [['Juniper', 151, 92.4], ['Bracken', 137, 104.8], ['Sorrel', 118, 121.5], ['Thistle', 96, 143.0]],
-  groove: [['Willow', 188, 67.4], ['Ember', 171, 67.4], ['Fennel', 150, 69.9], ['Moss', 122, 74.2]],
-  chase: [['Ash', 196, 38.1], ['Clover', 170, 41.6], ['Rowan', 141, 47.3], ['Fern', 110, 55.0]],
-};
-export function getLeaderboard(worldId) {
-  const rows = (DEMO_ROWS[worldId] || []).map(([name, seeds, time]) => ({ name, seeds, time, score: scoreOf(seeds, time), demo: true, you: false }));
-  const mine = loadSave()[worldId];
-  if (mine && mine.done) rows.push({ name: 'You', seeds: mine.acorns, time: mine.time, score: scoreOf(mine.acorns, mine.time), demo: false, you: true });
-  rows.sort((a, b) => b.score - a.score);
-  return rows;
 }
 
 // Show 'Loading…' for a frame, then run fn (level building is heavy and blocks a moment).

@@ -150,7 +150,7 @@ function skyRuins() {
   b.put(266, G - 1, 'G');
 
   return {
-    id: 'sky', name: 'The Floating Wilds', theme: 'sky', terrain: 'sky', music: 'forest', bg: '#6fb2f2',
+    id: 'sky', name: 'The Floating Wilds', theme: 'sky', terrain: 'sky', music: 'forest', musicAt: [[149, 'tense'], [176, 'forest']], bg: '#6fb2f2',
     tip: 'Gather the lost seeds and free the 3 critters. Read the signs to learn Moya’s moves.',
     map: b.rows(),
     signs: [
@@ -165,93 +165,136 @@ function skyRuins() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Level 2 · Lantern Groove: a music level. Zip runs by himself in time with the 'groove' song
-// (120 BPM, 3 tiles per beat = 288 px/s). Every action sits on a beat, with room to be a little
-// early or late: hazards start 1-2 tiles after the beat point and jumps always have a safe landing.
-function lanternGroove() {
-  const TPB = 3, BARS = 32, X0 = 8, H = 14, G = 10, PAD_V = 1275; // PAD_V: a bounce lasts exactly 2 beats
-  const W = X0 + BARS * 4 * TPB + 30;
+// Level 2 · The Forgotten Canopy: the big climb. Fully player-controlled and the most demanding
+// regular level: a thorn tunnel, crumbling stones and moving platforms over the void, a tall
+// wall-jump trunk, bounce pads, a wall to break, lifts up a cliff, a crumbling stair and one long
+// glide to the gate. Nothing on the main path needs sprint or the ground pound.
+// New symbols: 1 = blade, 2 = crossbow, s = skeleton (two hits).
+function forgottenCanopy() {
+  const W = 322, H = 24, G = 20;
   const b = grid(W, H);
-  const cues = [];
-  const X = (beat) => X0 + Math.round(beat * TPB);
-  b.ground(0, W - 1, G);
-  b.put(X0, G - 1, 'P');
 
-  const dot = (x, y) => { if (b.get(x, y) === '.') b.put(x, y, 'o'); };
-  const acorn = (beat) => dot(X(beat), G - 1);
-  const run = (bar, half = false) => { for (let i = 0; i < 4; i += half ? 0.5 : 1) acorn(bar * 4 + i); };
-  // acorns along Zip's real jump arc when taking off on the beat
-  const jumpArc = (beat) => {
-    for (let t = 0.1; t < 0.72; t += 0.125) {
-      const up = Math.min(t, 0.41), down = Math.max(0, t - 0.41);
-      const h = 965 * up - 0.5 * 2350 * up * up - 0.5 * 3300 * down * down;
-      dot(Math.floor((X(beat) * 48 + 24 + 288 * t) / 48), Math.floor((G * 48 - h - 22) / 48));
-    }
-  };
-  const gap = (beat, w = 2) => { b.clear(X(beat) + 1, G, X(beat) + w, H - 1); jumpArc(beat); cues.push({ beat, type: 'jump' }); };
-  const thorn = (beat) => { b.put(X(beat) + 2, G - 1, '^'); jumpArc(beat); cues.push({ beat, type: 'jump' }); };
-  const enemy = (beat) => { b.put(X(beat) + 2, G - 1, 'e'); cues.push({ beat, type: 'punch' }); };
-  const flyer = (beat) => { b.put(X(beat) + 2, G - 1, 'f'); cues.push({ beat, type: 'punch' }); };
-  const cp = (beat) => b.put(X(beat), G - 1, 'C');
-  const padH = (t) => { const tu = PAD_V / 2350; return t <= tu ? PAD_V * t - 0.5 * 2350 * t * t : (PAD_V * PAD_V) / 4700 - 0.5 * 3300 * (t - tu) * (t - tu); };
-  // bounce pad: launches on the beat, lands 2 beats (6 tiles) later
-  const pad = (beat, pit = 3) => {
-    b.put(X(beat), G - 1, 'u');
-    b.clear(X(beat) + 2, G, X(beat) + 1 + pit, H - 1);
-    for (let i = 1; i <= 5; i++) dot(X(beat) + i, Math.floor((G * 48 - padH((i * 48) / 288) - 22) / 48));
-    cues.push({ beat, type: 'pad' });
-  };
-  // bounce pad + long glide: press and hold jump at the top
-  const glide = (beat, pit = 13) => {
-    b.put(X(beat), G - 1, 'u');
-    b.clear(X(beat) + 2, G, X(beat) + 1 + pit, H - 1);
-    const tu = PAD_V / 2350, top = (PAD_V * PAD_V) / 4700;
-    for (let i = 1; i <= 3; i++) dot(X(beat) + i, Math.floor((G * 48 - padH((i * 48) / 288) - 22) / 48));
-    const xa = X(beat) * 48 + 24 + 288 * tu;
-    for (let d = 40; d < top - 30; d += 26) dot(Math.floor((xa + (d / 115) * 288) / 48), Math.floor((G * 48 - (top - d) - 22) / 48));
-    cues.push({ beat, type: 'pad' });
-    cues.push({ beat: beat + tu * 2, type: 'glide', h: top });
-  };
+  // A · lantern meadow: warm-up, with a blade to pick up
+  b.ground(0, 37, G);
+  b.put(4, G - 1, 'P');
+  b.put(7, G - 1, 'ooo').put(11, G - 1, '1');
+  b.put(15, G - 1, 'e');
+  b.stone(19, 21, G - 2, G - 1).put(19, G - 3, 'ooo');
+  b.put(25, G - 1, 's');
+  b.arc(27, 32, G - 2, 2);
+  b.put(34, G - 1, 'e');
 
-  // bars 0-7: learn the beat
-  run(0); run(1);
-  gap(8); acorn(10); acorn(11);
-  gap(12); gap(14);
-  acorn(16); enemy(17); acorn(18); enemy(19);
-  gap(20); enemy(22); acorn(23);
-  thorn(24); acorn(26); enemy(27);
-  run(7);
-  // bars 8-15
-  cp(32); acorn(33); acorn(34); acorn(35);
-  gap(36, 3); enemy(38); acorn(39);
-  pad(40); acorn(43);
-  enemy(44); enemy(45); flyer(46); acorn(47);
-  gap(48); enemy(50); acorn(51);
-  thorn(52); thorn(54);
-  run(14); run(15, true);
-  // bars 16-23: chorus
-  cp(64); pad(65);
-  enemy(68); acorn(69); enemy(70); acorn(71);
-  enemy(72); enemy(73); enemy(74); acorn(75);
-  gap(76); gap(78);
-  cp(80); glide(81);
-  enemy(91); gap(92, 3); gap(94);
-  // bars 24-31: finale
-  cp(96); thorn(97); enemy(99);
-  gap(100); pad(102);
-  acorn(105); enemy(106); enemy(107);
-  gap(108); enemy(110); acorn(111);
-  cp(112); pad(113);
-  enemy(116); gap(118);
-  run(30, true); run(31, true);
-  b.put(X(128) + 4, G - 1, 'G');
+  // B · first pit, then the thorn tunnel: the low stone roof cuts every jump short
+  b.put(38, G, 'w');
+  b.arc(37, 41, G - 2, 3);
+  b.ground(41, 63, G);
+  b.put(43, G - 1, 'C');
+  b.stone(46, 59, G - 6, G - 5);
+  b.put(48, G - 1, '^^').put(53, G - 1, '^^').put(57, G - 1, '^');
+  b.put(51, G - 1, 'h');
+  b.put(45, G - 1, 'oo').put(50, G - 2, 'oo').put(55, G - 2, 'o');
+  // two logs lead back up onto the roof: seeds, a gem and the first jar
+  b.put(60, G - 3, '==').put(62, G - 6, '==');
+  b.put(60, G - 4, 'o').put(62, G - 7, 'o');
+  b.put(51, G - 7, 'oooo').put(47, G - 7, '*').put(56, G - 9, 'J');
+  b.put(60, G - 1, 'S').put(62, G - 1, 'C');
+
+  // C · the long drop: crumbling stones, a ferry and a lift over the void (pit 64..101)
+  b.put(64, G, 'w');
+  b.put(66, G - 1, 'XXX').put(66, G - 3, 'ooo');
+  b.put(70, G - 2, 'm').put(72, G - 4, 'o.o.o');
+  b.put(80, G - 3, 'XXX').put(80, G - 5, 'ooo');
+  b.put(85, G - 2, 'v');
+  b.line(86, G - 4, 86, G - 8, 1);
+  b.put(86, G - 10, '*').put(84, G - 12, 'F');
+  b.stone(91, 93, G - 6, G - 4);
+  b.put(92, G - 7, 'H');
+  b.put(95, G - 6, 'm').put(96, G - 8, 'o..o..o');
+  b.ground(102, 118, G);
+
+  // D · the hollow trunk: a tall wall-jump climb with one log to rest on
+  b.put(104, G - 1, 'C').put(106, G - 1, 'e');
+  b.stone(109, 110, 5, G - 3);
+  b.stone(114, 118, 5);
+  b.put(111, 12, '===');
+  for (const [x, y] of [[111, 17], [113, 15], [111, 13], [113, 10], [111, 8], [113, 6]]) b.put(x, y, 'o');
+  b.put(109, 2, 'J').put(116, 2, '*');
+  b.put(117, 4, 'C');
+
+  // E · canopy heights: a plank bridge under a whirlie, then three bounce pads over the void (pit 119..151)
+  b.put(119, 5, '---------');
+  b.put(120, 4, 'oo').put(124, 4, 'oo');
+  b.put(123, 2, 'f');
+  // (a pad throws you about 9 rows up, so these sit low enough to keep the top of the arc on screen)
+  b.stone(130, 135, 11, 12).put(132, 10, 'u');
+  b.stone(139, 143, 14, 15).put(141, 13, 'u');
+  b.stone(146, 150, 11, 12).put(148, 10, 'u');
+  b.line(132, 8, 132, 4, 1); b.line(134, 3, 139, 10, 1);
+  b.line(141, 11, 141, 7, 1); b.line(143, 6, 146, 8, 1);
+  b.line(148, 8, 148, 4, 1); b.line(151, 4, 157, 16, 2);
+  b.put(129, 1, '*');
+  b.put(144, 10, 'F');
+
+  // F · the roots: under a hollow trunk (it also stops anyone gliding over this part), a crossbow,
+  // whirlies over thorns, a wall to break and a short chimney up to the last jar
+  b.ground(152, 216, G);
+  b.stone(160, 163, 0, 13);
+  b.put(161, G - 1, 'C').put(163, G - 1, 'H').put(165, G - 1, '2');
+  b.put(167, G - 4, 'f').put(171, G - 6, 'f').put(175, G - 4, 'f');
+  b.put(168, G - 1, '^^').put(173, G - 1, '^^');
+  b.arc(166, 171, G - 2, 2).arc(171, 176, G - 2, 2);
+  b.stone(178, 182, G - 9, G - 4);
+  b.put(180, G - 3, 'B').put(180, G - 2, 'B').put(180, G - 1, 'B');
+  b.put(183, G - 2, '*').put(184, G - 1, 'oo');
+  b.stone(187, 188, G - 10, G - 3);
+  b.stone(192, 194, G - 10, G - 3);
+  b.put(190, G - 1, 'h').put(196, G - 1, 's');
+  for (const [x, y] of [[189, G - 3], [191, G - 5], [189, G - 7], [191, G - 9]]) b.put(x, y, 'o');
+  b.put(193, G - 13, 'J').put(187, G - 11, '*').put(192, G - 11, 'o');
+  b.put(199, G - 1, 'C').put(201, G - 1, 'H').put(203, G - 1, 'S');
+
+  // G · two lifts up a cliff over a bed of thorns, then a crumbling stair that climbs over the void
+  b.put(206, G - 1, '^^^^^^^^^^');
+  b.put(207, G - 2, 'v').put(208, G - 4, 'o').put(208, G - 6, 'o').put(208, G - 8, 'o');
+  b.put(212, G - 5, 'v').put(213, G - 7, 'o').put(213, G - 9, 'o').put(213, G - 11, 'o');
+  b.stone(217, 226, G - 9);
+  b.put(216, G - 14, 'f');
+  b.put(218, G - 10, 'H').put(219, G - 10, 'C');
+  b.stone(221, 221, G - 10, G - 10);            // a low block keeps the skeleton away from where the lift lets you off
+  b.put(224, G - 10, 's');
+  b.put(227, G - 8, 'w');
+  b.put(230, 9, 'XX').put(235, 7, 'XX').put(240, 7, 'XXXXX');
+  b.put(230, 7, 'oo').put(235, 5, 'oo').put(241, 5, 'oo');
+  b.put(237, 1, 'f');
+  b.ground(248, 278, 12);          // too far and too high to reach by gliding from the cliff
+  b.stone(254, 254, 11, 11);       // keeps the monsters off the spot where you land
+
+  // H · the crown: a pad throws you up to cracked stones, then one long glide past the whirlies to the gate
+  b.put(250, 11, 'C').put(252, 11, 'H');
+  b.put(257, 11, 'h').put(260, 11, 's').put(262, 11, 'S');
+  b.put(264, 11, 'u');
+  b.line(264, 9, 264, 5, 1);
+  b.put(268, 6, 'XXXX').put(268, 4, 'oooo');
+  b.stone(274, 281, 5, 6);
+  b.put(277, 4, 'C').put(279, 4, 'H');
+  b.line(284, 5, 298, 17, 2);
+  b.put(288, 9, 'f').put(293, 13, 'F').put(290, 2, '*');
+  b.ground(300, W - 1, G);
+  b.put(301, G - 1, 'ooo').put(305, G - 1, 'e').put(309, G - 1, 'h');
+  b.arc(308, 313, G - 2, 2);
+  b.put(315, G - 1, 'G');
 
   return {
     id: 'groove', name: 'The Forgotten Canopy', theme: 'festival', terrain: 'festival', bg: '#1a1440',
-    mode: 'music', music: 'groove', songStart: 32, tilesPerBeat: TPB, still: true, padV: PAD_V, cues,
-    tip: 'Moya runs to the beat!  Jump at the arrows, punch at the stars.',
-    tipTouch: 'Moya runs to the beat!  Jump at the arrows, punch at the stars.',
-    map: b.rows(), signs: [],
+    music: 'canopy', musicAt: [[199, 'tense']],
+    tip: 'The long climb through the lantern-lit canopy. Wall-jump, ride the lifts and glide to the gate.',
+    tipTouch: 'The long climb through the lantern-lit canopy. Wall-jump, ride the lifts and glide to the gate.',
+    map: b.rows(),
+    signs: [
+      { k: 'Cracked stones crumble soon after you land.\nWait for the ferry, then keep moving!', t: 'Cracked stones crumble soon after you land.\nWait for the ferry, then keep moving!' },
+      { k: 'The lifts rise and fall over the thorns.\nStep on when a lift is low.', t: 'The lifts rise and fall over the thorns.\nStep on when a lift is low.' },
+      { k: 'The pad throws you up to the cracked stones.\nHold on, then GLIDE to the gate!', t: 'The pad throws you up to the cracked stones.\nHold on, then GLIDE to the gate!' },
+    ],
   };
 }
 
@@ -345,7 +388,7 @@ function kingChase() {
 
   return {
     id: 'chase', name: 'The Hollow Kingdom', theme: 'ruins', terrain: 'ruins', bg: '#f0a070',
-    mode: 'chase', music: 'chase', chaseSpeed: 320,
+    mode: 'chase', music: 'chase', musicAt: [[220, 'boss']], chaseSpeed: 320,
     tip: 'The Gobbler King is right behind you. Hold SHIFT to sprint and don’t stop!',
     tipTouch: 'The Gobbler King is right behind you. Keep running and don’t stop!',
     map: b.rows(), signs: [],
@@ -404,7 +447,7 @@ function sunkenCoast() {
   b.put(183, floorRow(183, 12), 'G');
 
   return {
-    id: 'coast', name: 'The Sunken Coast', theme: 'coast', terrain: 'coast', music: 'title', bg: '#1c7fae', mode: 'swim',
+    id: 'coast', name: 'The Sunken Coast', theme: 'coast', terrain: 'coast', music: 'coast', bg: '#1c7fae', mode: 'swim',
     tip: 'Hold JUMP to swim up, let go to sink. Steer with ← →. Keep clear of the urchins!',
     tipTouch: 'Hold the big button to swim up, let go to sink. Keep clear of the urchins!',
     map: b.rows(),
@@ -415,5 +458,5 @@ function sunkenCoast() {
   };
 }
 
-export const LEVELS = { sky: skyRuins(), groove: lanternGroove(), chase: kingChase(), coast: sunkenCoast() };
+export const LEVELS = { sky: skyRuins(), groove: forgottenCanopy(), chase: kingChase(), coast: sunkenCoast() };
 export const LEVEL_ORDER = ['sky', 'groove', 'chase', 'coast'];

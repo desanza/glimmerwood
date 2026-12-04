@@ -11,6 +11,7 @@ const ENTITY_CHARS = {
   'X': 'crumble', 'm': 'moverH', 'v': 'moverV', 'S': 'sign', 'w': 'waterfall', 'T': 'bigtree',
   'K': 'pillar', 'A': 'arch', 'b': 'beast', 'n': 'note', 'p': 'pole', 'L': 'lantern', 'k': 'knock',
   'u': 'spring', 'd': 'drummer', 'U': 'urchin', 'j': 'jelly',
+  '1': 'blade', '2': 'bow', 's': 'skeleton', 'z': 'skeletonW', 'Z': 'boss',
 };
 
 export class Level {

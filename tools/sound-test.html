@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOYA sound test</title>
+<link rel="icon" href="data:,">
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; background: #17142b; color: #f3ecd9; margin: 24px; }
+  h1 { font-size: 22px; } h2 { font-size: 16px; margin: 22px 0 8px; color: #ffd27a; }
+  button { font: inherit; margin: 3px; padding: 7px 12px; border-radius: 8px; border: 1px solid #6b5a3a; background: #3a2c1c; color: #f3ecd9; cursor: pointer; }
+  button:hover { background: #5a4326; }
+  #state { font: 13px/1.4 ui-monospace, monospace; color: #b9c7ff; white-space: pre-wrap; }
+  label { margin-right: 16px; }
+</style>
+</head>
+<body>
+<h1>MOYA sound test</h1>
+<p>Click a button to hear it. Music tracks are the recordings in <code>assets/music</code> (credits in <code>assets/music/LICENSES.txt</code>).
+Add <code>?synthmusic</code> to the address to hear the built-in synth songs instead.</p>
+<h2>Music</h2><div id="music"></div>
+<p><button id="stop">Stop music</button>
+<label>Music volume <input id="vm" type="range" min="0" max="1" step="0.05" value="0.55"></label>
+<label>Effects volume <input id="vs" type="range" min="0" max="1" step="0.05" value="0.85"></label></p>
+<h2>Sound effects</h2><div id="sfx"></div>
+<h2>State</h2><div id="state"></div>
+<script type="module">
+  import { audio } from '../js/audio/audio.js';
+  window.__audio = audio;
+  const $ = (id) => document.getElementById(id);
+  const btn = (box, label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { audio.unlock(); fn(); }; box.appendChild(b); };
+  for (const id of audio.musicIds()) btn($('music'), id, () => audio.playMusic(id));
+  for (const n of audio.sfxNames()) btn($('sfx'), n, () => audio.sfx(n));
+  $('stop').onclick = () => audio.stopMusic();
+  $('vm').oninput = (e) => audio.setVolume({ music: +e.target.value });
+  $('vs').oninput = (e) => audio.setVolume({ sfx: +e.target.value });
+  setInterval(() => { $('state').textContent = JSON.stringify(audio.musicState(), null, 1); }, 300);
+</script>
+</body>
+</html>

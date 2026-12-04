@@ -8,7 +8,7 @@ import { flush3DSprites } from '../art3d/things3d.js';
 import { makeBackdrop } from '../art/backdrops.js';
 import { Player, PHYS } from '../game/player.js';
 import { FX } from '../game/fx.js';
-import { spawnEntities, updateEnemy, enemyBox, killEnemy, updateMover } from '../game/entities.js';
+import { spawnEntities, updateEnemy, enemyBox, killEnemy, updateMover, restTint } from '../game/entities.js';
 import { Camera } from '../engine/camera.js';
 import { input } from '../engine/input.js';
 import { sound } from '../game/sound.js';
@@ -48,6 +48,12 @@ export class PlayScene extends Phaser.Scene {
     }
     const chunks = terrainCache.chunks;
     const tU = performance.now();
+    // lanterns, candles and treasure glow and flicker
+    this.torches = [];
+    for (const l of chunks.lights || []) {
+      const im = bimg(this, l.x, l.y, l.key).setDepth(11).setBlendMode('ADD');
+      this.torches.push({ im, s: im.baseScale * l.s * 1.9, ph: (l.x * 0.37) % 6.28 });
+    }
     chunks.forEach((ch, i) => {
       const key = `terrain${i}`;
       addTex(this, key, ch.canvas);
@@ -68,12 +74,25 @@ export class PlayScene extends Phaser.Scene {
     this.player.swim = def.mode === 'swim';
     this.hero = new HeroSprite(this, 'hero', 40);
     this.flyers = [];
+    this.bolts = [];
+    // a boss, if the level has one: health bar, and the gate stays sealed until it falls
+    this.boss = this.E.enemies.find((e) => e.boss) || null;
+    if (this.boss) {
+      const b = this.boss; b.homeY = b.y;
+      this.bossBar = this.add.graphics().setDepth(989).setVisible(false);
+      this.bossName = this.add.text(0, 0, b.name, { fontFamily: 'Lilita One', fontSize: '24px', color: '#ffe9c0', stroke: '#24140a', strokeThickness: 6 }).setOrigin(0.5, 0.5).setDepth(989).setResolution(2).setVisible(false);
+      this.bossK = -1;
+    }
+    // what Moya is holding, shown bottom-left
+    this.wpnIcon = bimg(this, 0, 0, 'wpn_blade').setDepth(988).setVisible(false);
+    this.wpnTxt = this.add.text(0, 0, '', { fontFamily: 'Lilita One', fontSize: '26px', color: '#fff8de', stroke: '#24140a', strokeThickness: 6 }).setOrigin(0, 0.5).setDepth(988).setResolution(2).setVisible(false);
+    this.swoosh = bimg(this, 0, 0, 'slash').setDepth(41).setBlendMode('ADD').setVisible(false);
     // light the 3D hero to match the level, and tint baked 3D objects in dim levels
-    const MOOD = { sky: [0xfff0d8, 0xbfe2ff, 1, 0xffffff], ruins: [0xffd2a0, 0xffb0c8, 1, 0xffe6d2], festival: [0xb9c6ff, 0xff8ae0, 0.82, 0xb6b4f0], coast: [0xd0f8ff, 0x7fe6ff, 0.95, 0xcfeef6] }[def.theme] || [0xfff0d8, 0xbfe2ff, 1, 0xffffff];
+    const MOOD = { sky: [0xfff0d8, 0xbfe2ff, 1, 0xffffff], ruins: [0xffd2a0, 0xffb0c8, 1, 0xffe6d2], festival: [0xb9c6ff, 0xff8ae0, 0.82, 0xb6b4f0], coast: [0xd0f8ff, 0x7fe6ff, 0.95, 0xcfeef6], crypt: [0xffc890, 0x6fe8ff, 0.88, 0xb4b6e6] }[def.theme] || [0xfff0d8, 0xbfe2ff, 1, 0xffffff];
     hero3d.setMood(MOOD[0], MOOD[1], MOOD[2]);
     if (MOOD[3] !== 0xffffff) {
       const E = this.E, tint = (o) => o && o.setTint && o.setTint(MOOD[3]);
-      E.enemies.forEach((e) => tint(e.sprite)); E.pads.forEach((q) => tint(q.sprite)); E.flags.forEach((q) => tint(q.sprite));
+      E.enemies.forEach((e) => { e.baseTint = MOOD[3]; tint(e.sprite); }); E.pads.forEach((q) => tint(q.sprite)); E.flags.forEach((q) => tint(q.sprite));
       E.signs.forEach((q) => tint(q.img)); E.blocks.forEach((q) => tint(q.img)); E.crumbles.forEach((q) => tint(q.img)); E.movers.forEach((q) => tint(q.img));
       if (E.goal) tint(E.goal.img);
     }
@@ -87,6 +106,11 @@ export class PlayScene extends Phaser.Scene {
     // camera glow + vignette (high quality only)
     let quality = 'high';
     try { quality = (JSON.parse(localStorage.getItem('moya-settings-v1') || '{}').quality) || 'high'; } catch (e) { /* default */ }
+    // colour grade: deeper contrast and richer colour (one cheap full-screen pass; high quality only)
+    if (quality !== 'low' && !view.lowFx && cam.postFX && !/[?&]nograde/.test(location.search)) {
+      const cm = cam.postFX.addColorMatrix();
+      cm.contrast(0.22, true); cm.saturate(0.32, true); cm.brightness(0.97, true);
+    }
     // (a full-screen bloom pass blurred the whole picture and cost 10+ fps on laptop graphics,
     //  so glow comes from additive sprites instead; the vignette is one cheap overlay image)
     this.vignette = null;
@@ -106,7 +130,7 @@ export class PlayScene extends Phaser.Scene {
     this.camera.snapTo(this.player.x, this.player.y);
 
     this.state = {
-      acorns: 0, total: this.E.total + this.E.gems.length * 5 + this.E.enemies.length, jars: 0, jarsTotal: this.E.jars.length,
+      acorns: 0, total: this.E.total + this.E.gems.length * 5 + this.E.enemies.length + this.E.enemies.filter((e) => e.boss).length * 10, jars: 0, jarsTotal: this.E.jars.length,
       time: 0, done: false, chain: 0, lastPick: -9, bump: 0, jarBump: 0, heartBump: 0, toast: null,
     };
     this.hitstopT = 0;
@@ -271,6 +295,12 @@ export class PlayScene extends Phaser.Scene {
     }
 
     if (this.chase) this.chaseUpdate(dt);
+    // music can change at set points of a level: def.musicAt = [[tileX, songId], ...] (left to right)
+    if (this.def.musicAt && !this.mx && !S.done) {
+      let want = this.def.music || 'forest';
+      for (const [tx, id] of this.def.musicAt) if (p.x >= tx * T) want = id;
+      if (want !== this.songNow) { this.songNow = want; if (sound.currentMusic() !== want) sound.playMusic(want); }
+    }
     if (this.def.theme === 'sky') {      // the odd bird call in the daytime world
       this.birdT = (this.birdT ?? 4) - dt;
       if (this.birdT <= 0) { this.birdT = 4 + Math.random() * 7; sound.sfx('bird', { pitch: -3 + Math.random() * 8, pan: Math.random() * 1.6 - 0.8, vol: 0.45 }); }
@@ -332,6 +362,31 @@ export class PlayScene extends Phaser.Scene {
     if (this.leafEm) this.leafEm.setPosition(cx, cy);
     if (this.vignette) this.vignette.setPosition(cx - 2, cy - 2);
     if (this.water) this.water.setPosition(cx - 2, cy - 2);
+    if (this.boss) {
+      const b = this.boss, show = !!b.awake && b.alive;
+      this.bossBar.setVisible(show); this.bossName.setVisible(show);
+      if (show) {
+        const w = 440, k = Math.max(0, b.hp / b.maxHp);
+        this.bossBar.setPosition(cx + (VIEW_W - w) / 2, cy + 96); this.bossName.setPosition(cx + VIEW_W / 2, cy + 76);
+        if (k !== this.bossK) {
+          this.bossK = k;
+          const g = this.bossBar; g.clear();
+          g.fillStyle(0x140a1e, 0.88); g.fillRoundedRect(-5, -5, w + 10, 24, 10);
+          g.fillStyle(0x4a1830, 1); g.fillRoundedRect(0, 0, w, 14, 6);
+          if (k > 0) { g.fillStyle(k > 0.5 ? 0xff4f66 : 0xff9a3a, 1); g.fillRoundedRect(0, 0, Math.max(12, w * k), 14, 6); g.fillStyle(0xffffff, 0.3); g.fillRoundedRect(3, 2, Math.max(6, w * k - 6), 4, 2); }
+        }
+      }
+    }
+    if (this.wpnIcon) {
+      const wpn = this.player.weapon, show = wpn !== 'none';
+      this.wpnIcon.setVisible(show); this.wpnTxt.setVisible(show && wpn === 'bow');
+      if (show) {
+        const key = wpn === 'blade' ? 'wpn_blade' : 'wpn_bow';
+        if (this.wpnIcon.texture.key !== key) this.wpnIcon.setTexture(key);
+        this.wpnIcon.setPosition(cx + 60, cy + 150).setScale(this.wpnIcon.baseScale * 0.85);
+        this.wpnTxt.setPosition(cx + 88, cy + 152).setText(`× ${this.player.ammo}`);
+      }
+    }
     for (const b of this.birds) {
       b.x -= b.sp * dt;
       const sx = (((b.x - cx * 0.08) % (VIEW_W + 200)) + VIEW_W + 200) % (VIEW_W + 200) - 100;
@@ -425,6 +480,41 @@ export class PlayScene extends Phaser.Scene {
     const alive = !p.dead && !S.done && !this.respawning;
     const near = (x, y, rx, ry) => Math.abs(x - p.x) < rx && y > pb.y - ry && y < p.y + ry;
 
+    // flickering lights (only those in view)
+    if (this.torches.length) {
+      const vx = this.camera.x;
+      for (const q of this.torches) {
+        const vis = q.im.x > vx - 160 && q.im.x < vx + VIEW_W + 160;
+        if (q.im.visible !== vis) q.im.setVisible(vis);
+        if (!vis) continue;
+        q.im.setAlpha(0.62 + 0.2 * Math.sin(t * 9 + q.ph) + 0.1 * Math.sin(t * 23 + q.ph * 2));
+        q.im.setScale(q.s * (0.94 + 0.08 * Math.sin(t * 7 + q.ph)));
+      }
+    }
+
+    // weapon pickups
+    for (const w of E.weapons) {
+      if (w.taken) continue;
+      w.img.y = w.y + Math.sin(t * 2.6 + w.phase) * 6; w.img.rotation = Math.sin(t * 1.8 + w.phase) * 0.18;
+      w.glow.setPosition(w.x, w.img.y).setAlpha(0.55 + 0.3 * Math.sin(t * 5));
+      if (alive && near(w.x, w.y, 40, 36)) {
+        w.taken = true; p.equip(w.kind);
+        sound.sfx('weapon'); sound.sfx('glimmer_big', { vol: 0.7 });
+        this.fx.bigCollect(w.x, w.y); this.fx.burst(w.x, w.y, false);
+        this.toast(w.kind === 'blade' ? (view.isTouch ? 'Blade!  Tap the fist to slash' : 'Blade!  Press X to slash') : `Crossbow!  ${p.ammo} bolts`);
+        this.tweens.add({ targets: [w.img, w.glow], alpha: 0, scale: w.img.baseScale * 2, duration: 300, onComplete: () => { w.img.destroy(); w.glow.destroy(); } });
+      }
+    }
+    this.updateBolts(dt);
+    // blade arc
+    const slashing = p.punchKind === 'blade' && p.punchT > 0.04 && p.punchT < 0.26 && !p.dead;
+    this.swoosh.setVisible(slashing);
+    if (slashing) {
+      const k = (p.punchT - 0.04) / 0.22;
+      this.swoosh.setPosition(p.x + p.facing * 34, p.y - 36).setFlipX(p.facing < 0).setAlpha(Math.sin(k * Math.PI) * 0.95);
+      this.swoosh.setScale(this.swoosh.baseScale * (0.9 + k * 0.5)); this.swoosh.rotation = p.facing * (-0.9 + k * 1.7) * (p.punchUp ? -1.6 : 1);
+    }
+
     // acorns
     for (const a of E.acorns) {
       if (a.taken) continue;
@@ -464,7 +554,18 @@ export class PlayScene extends Phaser.Scene {
     // enemies
     for (const e of E.enemies) {
       if (e.gone) continue;
+      if (e.bones && !e.boss && e.alive) {
+        // skeletons only give chase across unbroken floor: never waiting at the lip of a jump
+        let see = alive && p.onGround && Math.abs(p.y - e.y) < 30 && Math.abs(p.x - e.x) < 330;
+        if (see) for (let x = Math.min(p.x, e.x) + 24; x < Math.max(p.x, e.x) && see; x += 40) see = this.level.groundAt(x, e.y) && !this.level.wallAt(x, e.y - 24);
+        if (see) { e.targetX = p.x; e.seenT = t; } else if (!(t - (e.seenT || -9) < 0.5)) e.targetX = undefined;
+      }
+      if (e.boss && e.alive) {
+        e.targetX = p.x;
+        if (!e.awake && alive && Math.abs(p.x - e.x) < 560) { e.awake = true; this.bossEngage(e); }
+      }
       updateEnemy(e, dt, this.level);
+      if (e.slam) { e.slam = false; this.bossSlam(e, alive); }
       if (e.shadow) { if (e.alive) e.shadow.setPosition(e.x, e.y + 1); else if (e.shadow.visible) e.shadow.setVisible(false); }
       if (this.mx && e.alive) {
         const k = this.mx.pulse;
@@ -473,12 +574,16 @@ export class PlayScene extends Phaser.Scene {
       }
       if (!e.alive || !alive) continue;
       const eb = enemyBox(e);
-      if (pk && rectsOverlap(pk, eb)) { this.hitEnemy(e, 'punch', p.facing); continue; }
+      if (pk && rectsOverlap(pk, eb)) {
+        if (!p.punchHits.has(e)) { p.punchHits.add(e); this.hitEnemy(e, p.punchKind === 'blade' ? 'blade' : 'punch', p.facing, p.attackDamage); }
+        continue;
+      }
+      if (e.hitT > 0) continue;            // staggered monsters can't hurt you
       if (rectsOverlap(pb, eb)) {
         const prevFeet = p.y - p.vy * dt - 2;
-        if (p.pounding) this.hitEnemy(e, 'pound', p.facing);
+        if (p.pounding) this.hitEnemy(e, 'pound', p.facing, 2);
         else if (p.vy > 0 && prevFeet <= eb.y + 14 && !e.spiky) {
-          this.hitEnemy(e, 'stomp', p.facing);
+          this.hitEnemy(e, 'stomp', p.facing, 1);
           p.launch(p.swim ? 300 : input.down.jump ? PHYS.stompHold : PHYS.stomp);
         } else if (p.hurt(e.x)) { this.camera.shake(0.45); this.fx.hit(p.x, p.y - 24); this.hitstopT = 0.06; }
       }
@@ -598,8 +703,13 @@ export class PlayScene extends Phaser.Scene {
     // goal
     const G = E.goal;
     if (G) {
-      G.glow.setAlpha(0.45 + Math.sin(t * 2.5) * 0.2);
-      if (alive && !G.reached && p.x > G.x - 40 && Math.abs(p.y - G.y) < 300) this.finish();
+      const sealed = !!(this.boss && this.boss.alive);
+      G.glow.setAlpha(sealed ? 0.16 : 0.45 + Math.sin(t * 2.5) * 0.2);
+      if (G.sealed !== sealed) { G.sealed = sealed; G.img.setTint(sealed ? 0x6a5a86 : 0xffffff); G.glow.setTint(sealed ? 0xff6a6a : 0xffffff); }
+      if (alive && !G.reached && p.x > G.x - 40 && Math.abs(p.y - G.y) < 300) {
+        if (!sealed) this.finish();
+        else if (!(this.sealToastT > t)) { this.sealToastT = t + 3; this.toast('The gate is sealed. Defeat the Bone Captain!'); }
+      }
     }
   }
 
@@ -657,15 +767,81 @@ export class PlayScene extends Phaser.Scene {
     this.camera.shake(0.3);
   }
 
-  hitEnemy(e, how, dir) {
-    const eb = enemyBox(e);
-    killEnemy(this, e, how, dir);
-    this.fx.hit(e.x, eb.y + eb.h / 2);
-    this.hitstopT = 0.055;
-    this.camera.shake(how === 'stomp' ? 0.2 : 0.3);
-    // every monster drops a couple of acorns' worth
+  // A hit lands: tougher monsters stagger and flash, weaker ones burst in a shower of colour.
+  hitEnemy(e, how, dir, dmg = 1) {
+    const eb = enemyBox(e), cx = e.x, cy = eb.y + eb.h / 2;
+    e.hp = (e.hp === undefined ? 1 : e.hp) - dmg;
+    if (e.hp > 0) {
+      e.hitT = e.boss ? 0.16 : 0.3; e.kbx = dir * 260; e.vy = e.boss ? 0 : -230;
+      if (e.boss) { e.windT = 0; e.leaping = false; if (e.sprite.baseScale0) e.sprite.setScale(e.sprite.baseScale0); }
+      if (e.sprite.setTintFill) e.sprite.setTintFill(0xffffff);
+      this.time.delayedCall(70, () => { if (e.alive) restTint(e); });
+      this.fx.burst(cx, cy, false);
+      sound.sfx(e.bones ? 'bones' : 'hit'); sound.sfx('hit', { vol: 0.6 });
+      this.hitstopT = 0.045; this.camera.shake(0.22);
+      return;
+    }
+    killEnemy(this, e, how === 'blade' || how === 'shot' || e.boss ? 'punch' : how, dir);
+    if (e.boss) this.bossFall(e);
+    this.fx.burst(cx, cy, true);
+    if (e.bones) { this.fx.bones(cx, cy); sound.sfx('bones'); }
+    sound.sfx('boom');
+    this.hitstopT = how === 'blade' ? 0.07 : 0.055;
+    this.camera.shake(how === 'stomp' ? 0.25 : 0.38);
+    // every monster gives up a seed, which flies to the counter
     this.state.acorns += 1;
-    this.state.bump = 1;
+    const seed = bimg(this, cx, cy, 'acorn').setDepth(950);
+    this.flyers.push({ im: seed, x: cx, y: cy, t: 0 });
+  }
+
+  // ------------------------------------------------------------------ boss
+  bossEngage(e) {
+    this.toast('The Bone Captain!');
+    sound.sfx('roar'); this.camera.shake(0.7);
+    this.songNow = 'boss';
+    if (sound.currentMusic() !== 'boss') sound.playMusic('boss');
+  }
+
+  // the boss lands from a leap: the ground shakes, and anyone standing nearby is knocked off their feet
+  bossSlam(e, alive) {
+    const p = this.player;
+    this.camera.shake(0.8); sound.sfx('crash');
+    this.fx.pound(e.x, e.y); this.fx.rocks.explode(10, e.x, e.y - 6);
+    for (const dx of [-90, 90, -170, 170]) this.fx.landDust(e.x + dx, e.y);
+    if (alive && p.onGround && Math.abs(p.x - e.x) < 200 && Math.abs(p.y - e.y) < 70 && p.hurt(e.x)) { this.fx.hit(p.x, p.y - 24); this.hitstopT = 0.06; }
+  }
+
+  bossFall(e) {
+    const cx = e.x, cy = e.y - e.h / 2;
+    for (let i = 0; i < 8; i++) this.time.delayedCall(i * 95, () => { const x = cx + (Math.random() - 0.5) * 150, y = cy + (Math.random() - 0.5) * 170; this.fx.burst(x, y, true); this.fx.bones(x, y); if (i % 2 === 0) sound.sfx('boom'); });
+    sound.sfx('roar', { pitch: -6 }); sound.sfx('crash');
+    this.camera.shake(1.0);
+    for (let i = 0; i < 10; i++) this.time.delayedCall(120 + i * 60, () => { this.state.acorns += 1; this.flyers.push({ im: bimg(this, cx, cy, 'acorn').setDepth(950), x: cx + (Math.random() - 0.5) * 120, y: cy + (Math.random() - 0.5) * 120, t: 0 }); });
+    this.toast('The Bone Captain falls!  The gate is open');
+    if (this.E.goal) this.time.delayedCall(700, () => { this.fx.bigCollect(this.E.goal.x, this.E.goal.y - 140); sound.sfx('checkpoint'); });
+  }
+
+  // crossbow bolt
+  shoot(x, y, dir) {
+    const im = bimg(this, x, y, 'bolt').setDepth(42);
+    im.setFlipX(dir < 0);
+    this.bolts.push({ x, y, vx: dir * 1000, vy: -25, life: 0.85, im, dir });
+    this.fx.sparkle.explode(3, x, y);
+  }
+
+  updateBolts(dt) {
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i];
+      b.life -= dt; b.vy += 220 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+      b.im.setPosition(b.x, b.y); b.im.rotation = Math.atan2(b.vy, Math.abs(b.vx)) * b.dir;
+      let hit = b.life <= 0;
+      const box = { x: b.x - 14, y: b.y - 6, w: 28, h: 12 };
+      if (!hit) for (const e of this.E.enemies) { if (!e.alive || e.gone) continue; if (rectsOverlap(box, enemyBox(e))) { this.hitEnemy(e, 'shot', b.dir, 2); hit = true; break; } }
+      if (!hit) for (const bl of this.E.blocks) { if (!bl.broken && rectsOverlap(box, { x: bl.x, y: bl.y, w: T, h: T })) { this.breakBlock(bl); hit = true; break; } }
+      if (!hit) for (const j of this.E.jars) { if (!j.broken && rectsOverlap(box, { x: j.x - 26, y: j.y + 4, w: 52, h: 70 })) { this.breakJar(j); hit = true; break; } }
+      if (!hit && this.level.wallAt(b.x + b.dir * 12, b.y)) hit = true;
+      if (hit) { this.fx.sparkle.explode(6, b.x, b.y); this.fx.flash.explode(1, b.x, b.y); b.im.destroy(); this.bolts.splice(i, 1); }
+    }
   }
 
   // ground pound landed
@@ -683,7 +859,7 @@ export class PlayScene extends Phaser.Scene {
     if (broke) { p.onGround = false; p.ground = null; p.pounding = true; p.poundHang = 0; }
     for (const e of this.E.enemies) {
       if (!e.alive || e.flying) continue;
-      if (Math.abs(e.x - x) < 140 && Math.abs(e.y - y) < 30) this.hitEnemy(e, 'pound', Math.sign(e.x - x) || 1);
+      if (Math.abs(e.x - x) < 140 && Math.abs(e.y - y) < 30) this.hitEnemy(e, 'pound', Math.sign(e.x - x) || 1, 2);
     }
   }
 
@@ -723,6 +899,11 @@ export class PlayScene extends Phaser.Scene {
       p.invuln = 1.2;
       this.hero.img.setScale(1 / this.hero.s);
       this.camera.snapTo(p.x, p.y);
+      if (this.boss && this.boss.alive) {
+        const b = this.boss;
+        b.x = b.homeX; b.y = b.homeY; b.vx = 0; b.vy = 0; b.awake = false; b.leaping = false; b.windT = 0; b.leapT = 3.2; b.hitT = 0; b.onGround = true;
+        if (b.sprite.baseScale0) b.sprite.setScale(b.sprite.baseScale0); restTint(b);
+      }
       if (this.chase) {
         this.chase.x = Math.max(0, p.x - 560); this.chase.delay = 1.2;
         this.camera.x = this.chase.x;

@@ -1,0 +1,26 @@
+3D models in this folder
+========================
+
+All models here are by Kay Lousberg (www.kaylousberg.com), released under
+Creative Commons Zero (CC0), http://creativecommons.org/publicdomain/zero/1.0/
+
+Rogue_Hooded.glb  (the hero, Moya; hood and cape recoloured red by the game at load time)
+  from "KayKit : Adventurers Character Pack (1.0)"
+  https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
+
+Skeleton_Minion.glb, Skeleton_Warrior.glb  (skeleton guards and the Bone Captain)
+  from "KayKit : Skeletons Character Pack (1.0)"
+  https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0
+
+props.glb  (36 scenery props merged into one file)
+  barrels, crates, chest, coins, pillar, rubble, torches, banners, candles, sword and shield:
+    "KayKit : Dungeon Remastered Pack (1.0)"   https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0
+  gravestones, coffin, skulls, ribcage, lantern posts, dead trees, arch gate, crypt:
+    "KayKit : Halloween Bits (1.0)"            https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0
+  pine trees, rocks, tent, wheelbarrow, ruined building, flag, weapon rack:
+    "KayKit : Medieval Hexagon Pack (1.0)"     https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0
+
+The character files were slimmed for the web (unused animations and idle animation channels removed);
+shapes, textures and the animations that remain are unchanged.
+
+Thank you, Kay Lousberg, for releasing these packs to the public domain.

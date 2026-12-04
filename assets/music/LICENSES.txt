@@ -1,0 +1,84 @@
+MOYA: The Wild Between - music credits and licences
+====================================================
+
+Every music file in this folder was released by its author under CC0 1.0 Universal
+(public domain dedication): https://creativecommons.org/publicdomain/zero/1.0/
+CC0 asks for no credit. The authors are credited here anyway, with thanks.
+Each licence was read on the track's OpenGameArt.org page on 4 December 2026.
+
+What was changed: every track was re-encoded to MP3 (112 kbit/s, 44.1 kHz, stereo) and
+levelled to about -16 LUFS. Two tracks were also shortened to a loop, as noted below.
+Nothing else was altered.
+
+------------------------------------------------------------------------------------
+title.mp3     (menus)
+  Title:      Fantasy Orchestral Theme
+  Author:     Joth
+  Source:     https://opengameart.org/content/fantasy-orchestral-theme
+  Original:   https://opengameart.org/sites/default/files/FantasyOrchestralTheme_1.mp3
+  Licence:    CC0 1.0
+  Changes:    first 92 seconds only; the next 4 seconds are blended into the start so it loops
+
+forest.mp3    (world 1, The Floating Wilds)
+  Title:      Exploration1 - Grasslands, from "JRPG Pack 1 Exploration"
+  Author:     Juhani Junkala (posted by SubspaceAudio)
+  Source:     https://opengameart.org/content/jrpg-pack-1-exploration
+  Licence:    CC0 1.0
+  Changes:    none (whole loop)
+
+canopy.mp3    (world 2, The Forgotten Canopy)
+  Title:      Exploration4 - Prairie Nights, from "JRPG Pack 1 Exploration"
+  Author:     Juhani Junkala (posted by SubspaceAudio)
+  Source:     https://opengameart.org/content/jrpg-pack-1-exploration
+  Licence:    CC0 1.0
+  Changes:    none (whole loop)
+
+tense.mp3     (the hard stretches of worlds 1 and 2)
+  Title:      Action3 - Preparing For Battle, from "JRPG Pack 5 Action"
+  Author:     Juhani Junkala (posted by SubspaceAudio)
+  Source:     https://opengameart.org/content/jrpg-pack-5-action
+  Licence:    CC0 1.0
+  Changes:    none (whole loop)
+
+chase.mp3     (world 3, The Hollow Kingdom)
+  Title:      Determined Pursuit (epic orchestra loop)
+  Author:     Emma_MA
+  Source:     https://opengameart.org/content/determined-pursuit-epic-orchestra-loop
+  Original:   https://opengameart.org/sites/default/files/determined_pursuit_loop.wav
+  Licence:    CC0 1.0
+  Changes:    none (whole loop)
+
+boss.mp3      (world 3, second half of the chase)
+  Title:      Action1 - Encounter With The Witches, from "JRPG Pack 5 Action"
+  Author:     Juhani Junkala (posted by SubspaceAudio)
+  Source:     https://opengameart.org/content/jrpg-pack-5-action
+  Licence:    CC0 1.0
+  Changes:    none (whole loop)
+
+coast.mp3     (world 4, The Sunken Coast)
+  Title:      Underwater (page title: Underwater Theme)
+  Author:     Cleyton Kauffman (CleytonKauffman, "Cleyton RX")
+  Source:     https://opengameart.org/content/underwater-theme
+  Original:   https://opengameart.org/sites/default/files/Cleyton%20RX%20-%20Underwater_0.mp3
+  Licence:    CC0 1.0
+  Changes:    first 88 seconds only; the next 4 seconds are blended into the start so it loops
+
+crypt.mp3     (world 5, The Bone Vaults)
+  Title:      Evil2 - Catacombs, from "JRPG Pack 3 Evil"
+  Author:     Juhani Junkala (posted by SubspaceAudio)
+  Source:     https://opengameart.org/content/jrpg-pack-3-evil
+  Licence:    CC0 1.0
+  Changes:    none (whole loop)
+
+results.mp3   (a short win fanfare)
+  Title:      Victory Fanfare Short
+  Author:     cynicmusic
+  Source:     https://opengameart.org/content/victory-fanfare-short
+  Original:   https://opengameart.org/sites/default/files/Heavy_ConceptB.wav
+  Licence:    CC0 1.0
+  Changes:    none
+
+------------------------------------------------------------------------------------
+The three JRPG packs carry this note from their author in INFO.txt:
+"These music tracks have been released under CC0 creative commons license.
+You can do anything you want with these tunes."

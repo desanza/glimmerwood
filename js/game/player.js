@@ -17,12 +17,21 @@ export const PHYS = {
 // underwater movement: steer freely, hold jump (or up) to rise, let go to sink slowly
 export const SWIM = { maxX: 255, accel: 1150, drag: 520, up: 235, down: 250, sink: 52, accelY: 950, kick: 270 };
 
+const ATTACK_TIME = { none: 0.27, blade: 0.34, bow: 0.3 };
+
 export class Player {
   constructor(scene, x, y) {
     this.scene = scene;
     this.w = 26; this.h = 48;
     this.reset(x, y);
     this.hearts = 3; this.maxHearts = 3;
+    this.weapon = 'none'; this.hasBlade = false; this.ammo = 0;   // 'none' (fists) | 'blade' | 'bow'
+  }
+
+  // pick up a weapon ('blade' or 'bow')
+  equip(kind) {
+    if (kind === 'blade') { this.hasBlade = true; if (this.weapon !== 'bow') this.weapon = 'blade'; }
+    if (kind === 'bow') { this.weapon = 'bow'; this.ammo += 15; }
   }
 
   reset(x, y) {
@@ -77,14 +86,23 @@ export class Player {
         this.pounding = true; this.poundHang = 0.13; this.vx = 0; this.vy = 0; this.gliding = false;
         sound.sfx('whoosh', { pitch: -4 });
       } else {
-        this.punchT = 0; this.punchUp = this.up; this.punchHits.clear();
-        sound.sfx('punch', { pitch: Math.random() * 2 - 1 });
+        this.punchT = 0; this.punchUp = this.up && this.weapon !== 'bow'; this.punchHits.clear();
+        this.punchKind = this.weapon; this.punchDur = ATTACK_TIME[this.weapon]; this.shot = false;
+        sound.sfx(this.weapon === 'blade' ? 'slash' : this.weapon === 'bow' ? 'shoot' : 'punch', { pitch: Math.random() * 2 - 1 });
+        if (this.weapon !== 'none') sound.sfx('whoosh', { vol: 0.5, pitch: this.weapon === 'bow' ? 6 : 2 });
         if (!this.onGround && this.vy > -100) this.vy = Math.min(this.vy, 40);
       }
     }
     if (this.punchT >= 0) {
       this.punchT += dt;
-      if (this.punchT >= PHYS.punchTime) { this.punchT = -1; this.punchCool = PHYS.punchCool; }
+      if (this.punchKind === 'bow' && !this.shot && this.punchT > 0.07) {      // loose a bolt
+        this.shot = true; this.ammo -= 1;
+        this.scene.shoot(this.x + this.facing * 26, this.y - 36, this.facing);
+      }
+      if (this.punchT >= (this.punchDur || PHYS.punchTime)) {
+        this.punchT = -1; this.punchCool = PHYS.punchCool;
+        if (this.weapon === 'bow' && this.ammo <= 0) { this.ammo = 0; this.weapon = this.hasBlade ? 'blade' : 'none'; this.scene.toast(this.hasBlade ? 'Out of bolts: blade ready' : 'Out of bolts'); }
+      }
     }
 
     if (this.swim) { this.swimStep(dt, level); return; }
@@ -265,10 +283,18 @@ export class Player {
 
   // Punch hitbox in world coords (or null when not active)
   punchBox() {
+    if (this.punchT < 0) return null;
+    if (this.punchKind === 'bow') return null;
+    if (this.punchKind === 'blade') {       // a wide sweeping cut
+      if (this.punchT < 0.05 || this.punchT > 0.27) return null;
+      if (this.punchUp) return { x: this.x - 40, y: this.y - 124, w: 80, h: 84 };
+      return { x: this.facing > 0 ? this.x - 10 : this.x - 96, y: this.y - 76, w: 106, h: 78 };
+    }
     if (this.punchT < 0.03 || this.punchT > 0.24) return null;
     if (this.punchUp) return { x: this.x - 24, y: this.y - 104, w: 48, h: 66 };
     return { x: this.facing > 0 ? this.x + 2 : this.x - 62, y: this.y - 52, w: 60, h: 44 };
   }
+  get attackDamage() { return this.punchKind === 'blade' ? 2 : 1; }
   box() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
 
   // ---- once per frame: animation + tail ----
@@ -285,13 +311,12 @@ export class Player {
     else if (!this.onGround) state = this.vy < 0 ? 'jump' : 'fall';
     else if (Math.abs(this.vx) > 25) state = (this.moveX !== 0 && Math.sign(this.moveX) !== Math.sign(this.vx) && Math.abs(this.vx) > 200) ? 'skid' : 'run';
     else state = 'idle';
-    if (this.punchT >= 0 && (state === 'run' || state === 'skid')) state = 'idle';
-    A.state = state;
+    A.state = state;      // (a punch while running keeps the legs running; only the upper body swings)
 
     const speed = Math.abs(this.vx);
     if (state === 'run') {
       const prev = A.runPhase;
-      A.runPhase += (speed / 13.5) * dt;
+      A.runPhase += (8.5 + speed / 40) * dt;       // about 5.5 steps a second at a run: quick, but the legs can be read
       if (Math.floor(prev / Math.PI) !== Math.floor(A.runPhase / Math.PI)) {
         sound.sfx('step', { vol: 0.5 + speed / 900 });
         if (speed > 300) this.scene.fx.stepDust(this.x - this.facing * 8, this.y, this.sprint);
@@ -363,9 +388,10 @@ export class Player {
     return {
       facing: this.facing, state: A.state, time: A.time, runPhase: A.runPhase, speedK: A.speedK || 1,
       squash: A.squash, lean: A.lean, bob: A.bob, blink: A.blink, expr, sprint: this.sprint && A.state === 'run',
-      punch: this.punchT >= 0 ? this.punchT / PHYS.punchTime : -1, punchUp: this.punchUp,
+      punch: this.punchT >= 0 ? this.punchT / (this.punchDur || PHYS.punchTime) : -1, punchUp: this.punchUp,
       glide: this.glideAmt, lookY: clamp(this.vy / 900, -1, 1) * 1.2,
       swimTilt: this.swim ? clamp(this.vy / 260, -1, 1) : 0, stroke: this.strokeT || 0,
+      weapon: this.weapon || 'none', dead: this.dead,
       tail: this.tail.map((p) => ({ x: p.x - this.x, y: p.y - this.y })),
     };
   }

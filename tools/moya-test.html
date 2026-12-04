@@ -32,8 +32,10 @@ const poses = [
   ['blink', { state: 'idle', blink: 1, tail: idleCape }],
   ['skid', { state: 'skid', lean: -0.18, tail: idleCape }],
 ];
+await hero3d.prewarm();
+poses.push(['blade', { state: 'idle', weapon: 'blade', punch: 0.45, tail: idleCape }], ['bow run', { state: 'run', runPhase: 2.2, weapon: 'bow', tail: runCape }], ['swim', { state: 'swim', swimTilt: 0, tail: runCape }], ['dead', { state: 'hurt', dead: true, time: 2.0, tail: idleCape }]);
 const list = only ? poses.filter((p) => p[0] === only) : poses;
-const cols = only ? 1 : 8, cw = 1280 / cols, ch = only ? 720 : 360;
+const cols = only ? 1 : 10, cw = 1280 / cols, ch = only ? 720 : 360;
 list.forEach(([name, p], i) => {
   const x = (i % cols) * cw + cw / 2, y = Math.floor(i / cols) * ch + ch * 0.78;
   const c = hero3d.render({ ...base, ...p }, zoom * (only ? 3 : 1));

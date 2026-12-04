@@ -24,9 +24,20 @@ export class FX {
     this.flash = mk('glowWhite', { lifespan: 200, speed: 0, scale: { start: 0.8, end: 2.6 }, alpha: { start: 1, end: 0 }, blendMode: 'ADD' }, 63);
     this.trail = mk('glowCyan', { lifespan: 320, speed: 0, scale: { start: 0.42, end: 0 }, alpha: { start: 0.55, end: 0 }, blendMode: 'ADD' }, 38);
     this.bub = mk('ring', { lifespan: { min: 700, max: 1500 }, speedX: { min: -30, max: 30 }, speedY: { min: -150, max: -70 }, scale: { start: 0.1, end: 0.26 }, alpha: { start: 0.9, end: 0 } }, 62);
+    const RAINBOW = [0xff4f9c, 0xffd84a, 0x4fe0ff, 0x8fe36a, 0xff8a3a, 0xc08aff, 0xffffff];
+    this.confetti = mk('star', { lifespan: { min: 420, max: 900 }, speed: { min: 180, max: 520 }, scale: { start: 0.7, end: 0.1 }, alpha: { start: 1, end: 0 }, rotate: { min: 0, max: 360 }, gravityY: 700, tint: RAINBOW }, 63);
+    this.glitter = mk('spark', { lifespan: { min: 300, max: 800 }, speed: { min: 120, max: 460 }, scale: { start: 0.9, end: 0 }, alpha: { start: 1, end: 0 }, rotate: { min: 0, max: 360 }, blendMode: 'ADD', tint: RAINBOW }, 64);
+    this.puff = mk('dust', { lifespan: { min: 350, max: 700 }, speed: { min: 40, max: 200 }, scale: { start: 0.5, end: 1.5 }, alpha: { start: 0.75, end: 0 }, tint: [0xff8ac8, 0xffe08a, 0x8ae8ff, 0xb8ff9a, 0xd0a8ff] }, 59);
+    this.bone = mk('rock', { lifespan: 900, speed: { min: 160, max: 420 }, angle: { min: 200, max: 340 }, gravityY: 1100, rotate: { min: 0, max: 720 }, scale: { start: 1.1, end: 0.8 }, alpha: { start: 1, end: 0.3 }, tint: 0xf4ead8 }, 62);
     this.leaf = mk('leafGreen', { lifespan: 1400, speed: { min: 40, max: 160 }, angle: { min: 200, max: 340 }, gravityY: 220, rotate: { min: 0, max: 360 }, scale: { start: 1, end: 0.8 }, alpha: { start: 1, end: 0 } }, 62);
   }
   bubbles(x, y, n = 3) { this.bub.explode(n, x, y); }
+  // a shower of colour: small for a hit, big for a defeated monster
+  burst(x, y, big) {
+    this.confetti.explode(big ? 18 : 6, x, y); this.glitter.explode(big ? 22 : 8, x, y); this.puff.explode(big ? 10 : 3, x, y);
+    this.flash.explode(1, x, y); this.ring.explode(big ? 2 : 1, x, y);
+  }
+  bones(x, y) { this.bone.explode(10, x, y); }
   jumpDust(x, y) { this.dust.explode(7, x, y - 2); }
   landDust(x, y, k) { this.dust.explode(Math.round(4 + k * 10), x, y - 2); }
   stepDust(x, y, big) { this.dust.explode(big ? 2 : 1, x, y - 2); }

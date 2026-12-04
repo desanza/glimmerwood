@@ -3,6 +3,16 @@ import { makeSprites } from '../art/sprites.js';
 import { bake, addTex, view } from '../engine/view.js';
 import { drawHero } from '../art/hero.js';
 import { hero3d } from '../art3d/hero3d.js';
+import { loadProps } from '../art3d/terrain3d.js';
+import { loadMonsters, sheetsReady, onSheetProgress } from '../art3d/things3d.js';
+
+// loading bar on the HTML splash (0..1)
+function progress(k, label) {
+  const bar = document.querySelector('#loading .bar i'), note = document.querySelector('#loading .note');
+  if (bar) bar.style.transform = `scaleX(${Math.max(0.02, Math.min(1, k)).toFixed(3)})`;
+  if (note && label) note.textContent = label;
+}
+const paint = () => new Promise((r) => setTimeout(r, 0));     // let the splash repaint between heavy steps
 import { idlePose } from '../game/herotex.js';
 import { ensureUiArt, Vista } from '../art/menuart.js';
 import { applySettings } from './ui.js';
@@ -14,7 +24,7 @@ export class BootScene extends Phaser.Scene {
   async create() {
     // Moya's 3D shaders compile in the background while fonts load and the menu art is painted
     const tm = /[?&]timing/.test(location.search), tA = performance.now();
-    const heroReady = hero3d.prewarm();
+    const heroReady = Promise.all([hero3d.prewarm(), loadProps()]);
     if (tm) console.log(`@@boot start (page ${Math.round(tA)}), 3D setup took ${Math.round(performance.now() - tA)} ms`);
     try {
       await Promise.race([
@@ -33,12 +43,19 @@ export class BootScene extends Phaser.Scene {
     } catch (e) { /* fall back to system fonts */ }
     const T0 = performance.now(), lap = (n) => { if (/[?&]timing/.test(location.search)) console.log(`@@boot ${n} ${Math.round(performance.now() - T0)} ms (page ${Math.round(performance.now())})`); };
     lap('fonts ready');
+    progress(0.08, 'Gathering seeds…'); await paint();
     makeSprites(this); lap('sprites');
+    onSheetProgress((k) => progress(0.5 + 0.45 * k));
+    progress(0.2, 'Carving the menu…'); await paint();
     ensureUiArt(this); lap('menu ui art');
     applySettings();
     const q0 = new URLSearchParams(location.search);
+    progress(0.34, 'Painting the sky…'); await paint();
     if (!q0.get('level')) { Vista.prepare(this); lap('menu vista'); }   // bake the title vista behind the loading screen
-    await Promise.race([heroReady, new Promise((r) => setTimeout(r, 6000))]); lap('hero shaders');
+    progress(0.5, 'Waking the guardians…'); await paint();
+    // the hero, the scenery props and the skeleton sheets are all ready before the title shows
+    await Promise.race([Promise.all([heroReady, loadMonsters(this), sheetsReady()]), new Promise((r) => setTimeout(r, 12000))]); lap('hero, props, monsters, sheets');
+    progress(1, 'Entering the Wild Between…');
     makeUiTextures(this); lap('hud textures');
     const el = document.getElementById('loading');
     if (el) { el.classList.add('hide'); setTimeout(() => el.remove(), 600); }

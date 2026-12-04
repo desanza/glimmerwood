@@ -3,6 +3,7 @@
 import { THREE, getRenderer, addLights, renderScene, mat, fuzzy, ball, capsule, at, shadows } from './r3.js';
 import { addTex, bake, view } from '../engine/view.js';
 import { prewarmTerrain } from './terrain3d.js';
+import { GLTFLoader } from '../../lib/three-addons/GLTFLoader.js';
 
 const TAU = Math.PI * 2;
 let scene = null, lights = null;
@@ -226,7 +227,7 @@ function urchin(i) {
 }
 function jelly(i) {
   const g = new THREE.Group(), ph = (i / 3) * TAU, sq = 1 + Math.sin(ph) * 0.12;
-  const domeM = new THREE.MeshPhysicalMaterial({ color: 0xff7ac8, emissive: 0xc02a8a, emissiveIntensity: 0.55, roughness: 0.25, clearcoat: 1, transparent: true, opacity: 0.9 });
+  const domeM = new THREE.MeshStandardMaterial({ color: 0xff7ac8, emissive: 0xc02a8a, emissiveIntensity: 0.55, roughness: 0.2, transparent: true, opacity: 0.9 });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 12, 0, TAU, 0, Math.PI * 0.56), domeM); dome.geometry.userData.own = true;
   dome.scale.set(17 * sq, 16 / sq, 17 * sq); g.add(dome);
   const rim = torus(15.6 * sq, 2.2, mat(0xffc0e8, { emissive: 0xff6ab8, emissiveIntensity: 0.5, roughness: 0.3 })); rim.rotation.x = Math.PI / 2; rim.position.y = -2.5; g.add(rim);
@@ -254,7 +255,7 @@ function seed(sc = 1) {
 }
 function gem() {
   const g = new THREE.Group(), geo = new THREE.OctahedronGeometry(12, 0); geo.userData.own = true;
-  const m = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0xff4f9c, roughness: 0.06, metalness: 0.15, clearcoat: 1, flatShading: true, emissive: 0xa0185c, emissiveIntensity: 0.7 }));
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xff4f9c, roughness: 0.06, metalness: 0.2, flatShading: true, emissive: 0xa0185c, emissiveIntensity: 0.7 }));
   m.scale.set(0.86, 1.16, 0.86); m.rotation.y = 0.5; g.add(m);
   const gl = glow(0xff7ac0, 46, 0.55); gl.position.z = -10; g.add(gl);
   return g;
@@ -264,10 +265,10 @@ function heartMesh(color, emissive = 0x5a0010, o = {}) {
   s.moveTo(0, -9); s.bezierCurveTo(-13, 0, -11, 11, -4.5, 10); s.bezierCurveTo(-1.5, 9.6, 0, 7.5, 0, 5.5);
   s.bezierCurveTo(0, 7.5, 1.5, 9.6, 4.5, 10); s.bezierCurveTo(11, 11, 13, 0, 0, -9);
   const geo = new THREE.ExtrudeGeometry(s, { depth: 4, bevelEnabled: true, bevelThickness: 3, bevelSize: 2.6, bevelSegments: 5, curveSegments: 14 }); geo.userData.own = true; geo.center();
-  return new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color, roughness: 0.18, clearcoat: 1, emissive, emissiveIntensity: 0.5, ...o }));
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0.08, emissive, emissiveIntensity: 0.5, ...o }));
 }
 function heart(sc = 1, on = true) {
-  const g = new THREE.Group(), m = on ? heartMesh(0xff2a52) : heartMesh(0x3a2a48, 0x000000, { roughness: 0.7, clearcoat: 0 });
+  const g = new THREE.Group(), m = on ? heartMesh(0xff2a52) : heartMesh(0x3a2a48, 0x000000, { roughness: 0.7 });
   m.rotation.y = -0.35; g.add(m);
   if (on && sc >= 1) { const gl = glow(0xff6a8a, 38, 0.4); gl.position.z = -10; g.add(gl); }
   g.scale.setScalar(sc);
@@ -283,7 +284,7 @@ function jar() {
   const g = new THREE.Group(), w = wood(0xb07a4a);
   g.add(at(torus(4.2, 1.1, mat(0x9a9aa6, { metalness: 0.9, roughness: 0.3 })), 0, -4, 0));
   g.add(at(cyl(13, 14, 7, w), 0, -11.5, 0));
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0xbfefff, transparent: true, opacity: 0.32, roughness: 0.04, metalness: 0, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false });
+  const glass = new THREE.MeshStandardMaterial({ color: 0xbfefff, transparent: true, opacity: 0.32, roughness: 0.04, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
   const body = at(capsule(17, 24, glass), 0, -40, 0); g.add(body);
   [[0xffe36a, -6, -50, 3], [0x9ef07a, 6, -47, -3], [0xff9ad6, 0, -35, 4]].forEach(([c, x, y, z]) => { const cb = critterBall(c); cb.position.set(x, y, z); g.add(cb); });
   const hi = at(ball(1, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }), 1.8, 11, 1.5), -9, -36, 14); g.add(hi);
@@ -298,6 +299,59 @@ function critter(i) {
   g.add(at(glow(col, 19, 0.5), 0, 0, -6));
   g.rotation.y = -0.4;
   return g;
+}
+
+// weapon pickups
+function bladePickup() {
+  const g = new THREE.Group(), steel = mat(0xe6eef8, { metalness: 0.9, roughness: 0.18 }), gold = mat(0xf2c038, { metalness: 0.85, roughness: 0.25 });
+  g.add(at(box(6.5, 30, 2, steel), 0, 9, 0));
+  const tip = cone(3.3, 8, steel, 4); tip.position.y = 28; tip.rotation.y = Math.PI / 4; tip.scale.z = 0.35; g.add(tip);
+  g.add(at(box(18, 3.6, 4, gold), 0, -7, 0)); g.add(at(cyl(2.1, 2.1, 11, wood(0xd0a070), 10), 0, -14, 0)); g.add(at(ball(3.2, gold), 0, -21, 0));
+  g.add(at(glow(0x8fe8ff, 44, 0.45), 0, 4, -8));
+  g.rotation.z = -0.7;
+  return g;
+}
+function bowPickup() {
+  const g = new THREE.Group(), w = wood(0xd6a468), steel = mat(0xdfe7f0, { metalness: 0.85, roughness: 0.25 });
+  g.add(at(box(34, 4.4, 4.4, w), -1, 0, 0));
+  const limb = torus(15, 1.8, wood(0xb07a44), 2.5); limb.rotation.z = -1.25; limb.position.set(6, 0, 0); g.add(limb);
+  for (const sd of [1, -1]) { const str = cyl(0.45, 0.45, 20, mat(0xffffff), 6); str.position.set(1, sd * 7.3, 0); str.rotation.z = sd * 0.75; g.add(str); }
+  const bolt = cyl(0.9, 0.9, 26, steel, 8); bolt.rotation.z = Math.PI / 2; bolt.position.set(4, 2.6, 0); g.add(bolt);
+  const tip = cone(2.2, 6, steel, 6); tip.rotation.z = -Math.PI / 2; tip.position.set(19, 2.6, 0); g.add(tip);
+  g.add(at(glow(0xffc86a, 44, 0.45), 0, 2, -8));
+  g.rotation.z = 0.35;
+  return g;
+}
+
+// Animated monsters from model files (KayKit skeletons, CC0): the walk cycle and a hit pose are
+// rendered into a sprite sheet once the model has loaded. Until then levels use a drawn stand-in.
+function glbSheet(game, key, gltf, px, k = 1) {
+  const model = gltf.scene; model.scale.setScalar(px * k);
+  model.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; if (!o.isSkinnedMesh) o.visible = false; } });
+  const holder = new THREE.Group(); holder.add(model); holder.rotation.y = Math.PI / 2 - 0.45;
+  const mixer = new THREE.AnimationMixer(model);
+  const clip = (n) => THREE.AnimationClip.findByName(gltf.animations, n);
+  const walk = mixer.clipAction(clip('Walking_A') || clip('Running_A')), hit = mixer.clipAction(clip('Hit_A') || clip('Walking_A'));
+  for (const a of [walk, hit]) { a.play(); a.setEffectiveTimeScale(0); }
+  const W8 = 8;
+  sheet3d(game, key, Math.round(100 * k), Math.round(116 * k), W8 + 1, Math.round(50 * k), Math.round(110 * k), (i) => {
+    const isHit = i === W8;
+    walk.setEffectiveWeight(isHit ? 0 : 1); hit.setEffectiveWeight(isHit ? 1 : 0);
+    walk.time = (i / W8) * walk.getClip().duration; hit.time = 0.14;
+    mixer.update(0);
+    return holder;
+  }, { pitch: 0.1, scale: k > 1 ? view.artScale : undefined });
+}
+let monstersLoading = null;
+// resolves when the skeleton sheets exist (or could not be made)
+export function loadMonsters(game) {
+  if (monstersLoading) return monstersLoading;
+  if (/[?&]art2d/.test(location.search) || !getRenderer()) return (monstersLoading = Promise.resolve(false));
+  monstersLoading = Promise.all([['skeleton3d', 'Skeleton_Minion', 39], ['skeletonW3d', 'Skeleton_Warrior', 44]].map(([key, file, px]) => new Promise((resolve) => {
+    new GLTFLoader().load(new URL(`../../assets/models/${file}.glb`, import.meta.url).href,
+      (gltf) => { try { glbSheet(game, key, gltf, px); if (key === 'skeletonW3d') glbSheet(game, 'boss3d', gltf, px, 1.85); } catch (e) { console.warn('monster sheet failed', key, e); } resolve(true); }, undefined, () => resolve(false));
+  })));
+  return monstersLoading;
 }
 
 // ---------------------------------------------------------------- level objects
@@ -391,6 +445,8 @@ function tasks(game) {
     T3('sign', 124, 116, 1, 62, 112, sign, { pitch: 0.1 }),
     T3('pad', 104, 62, 2, 52, 58, pad, { pitch: 0.32 }),
     T3('gem', 56, 60, 1, 28, 30, gem, { pitch: 0.05 }),
+    T3('wpn_blade', 60, 64, 1, 30, 32, bladePickup, { pitch: 0.05 }),
+    T3('wpn_bow', 60, 60, 1, 30, 30, bowPickup, { pitch: 0.05 }),
     T3('heart', 52, 48, 1, 26, 24, () => heart(1.25), { pitch: 0.02 }),
     { key: 'jar', probe: () => jar(), run: () => {
       sheet3d(game, 'jar', 56, 82, 1, 28, 0, jar, { pitch: 0.06 });
@@ -411,33 +467,44 @@ function tasks(game) {
 }
 
 let queue = [], pumping = false;
-const runTask = (t) => { if (t.done) return; t.done = true; try { t.run(); } catch (e) { console.warn('3D art failed for', t.key, e); } };
+const TIMING = /[?&]timing/.test(location.search);
+const runTask = (t) => { if (t.done) return; t.done = true; const t0 = performance.now(); try { t.run(); } catch (e) { console.warn('3D art failed for', t.key, e); } if (TIMING) console.log(`@@3d ${t.key} ${Math.round(performance.now() - t0)} ms`); };
 
 export function make3DSprites(game, lazy = false) {
   if (/[?&]art2d/.test(location.search) || !getRenderer()) return false;
   queue = tasks(game);
+  loadMonsters(game);
   if (!lazy) flush3DSprites(); else pump();
   return true;
 }
 
 // render everything that is still waiting, right now
-export function flush3DSprites() { for (const t of queue) runTask(t); queue = []; }
+export function flush3DSprites() { for (const t of queue) runTask(t); queue = []; if (pumpResolve) pumpResolve(true); }
+
+let pumpResolve = null, pumpProgress = null;
+const pumpPromise = new Promise((r) => { pumpResolve = r; });
+// resolves when every queued sheet has been rendered
+export const sheetsReady = () => pumpPromise;
+export function onSheetProgress(fn) { pumpProgress = fn; }
 
 async function pump() {
   if (pumping) return;
   pumping = true;
-  const r = getRenderer(), frame = () => new Promise((res) => requestAnimationFrame(() => res()));
-  for (let i = 0; i < 40; i++) await frame();             // let the title appear and settle first
+  const r = getRenderer(), pause = () => new Promise((res) => setTimeout(res, 0)), total = queue.length;
+  let n = 0;
   for (const t of queue.slice()) {
-    if (t.done) continue;
-    try {                                                  // compile this sheet's shaders off the main thread when possible
-      if (r.compileAsync) { const obj = t.probe(), sc = stage(); shadows(obj); sc.add(obj); const cam = new THREE.OrthographicCamera(-50, 50, 50, -50, 1, 900); cam.position.z = 400; await r.compileAsync(sc, cam); sc.remove(obj); }
-    } catch (e) { /* fall through to the plain render */ }
-    runTask(t);
-    await frame(); await frame();
+    if (!t.done) {
+      try {                                                // compile this sheet's shaders off the main thread when possible
+        if (r.compileAsync) { const obj = t.probe(), sc = stage(); shadows(obj); sc.add(obj); const cam = new THREE.OrthographicCamera(-50, 50, 50, -50, 1, 900); cam.position.z = 400; await r.compileAsync(sc, cam); sc.remove(obj); }
+      } catch (e) { /* fall through to the plain render */ }
+      runTask(t);
+      await pause();
+    }
+    n++; if (pumpProgress) pumpProgress(n / total);
   }
   queue = queue.filter((t) => !t.done);
   pumping = false;
+  pumpResolve(true);
   prewarmTerrain();                                        // and get the ground shaders ready for the first level
 }
 

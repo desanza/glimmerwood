@@ -6,7 +6,7 @@ import { sound } from './sound.js';
 export function spawnEntities(scene, level) {
   const E = {
     acorns: [], gems: [], hearts: [], jars: [], enemies: [], pads: [], flags: [], signs: [],
-    blocks: [], crumbles: [], movers: [], waterfalls: [], goal: null, total: 0,
+    blocks: [], crumbles: [], movers: [], waterfalls: [], weapons: [], goal: null, total: 0,
   };
   const still = !!level.def.still;
   for (const s of level.spawns) {
@@ -36,6 +36,16 @@ export function spawnEntities(scene, level) {
       case 'spiky': E.enemies.push(makeEnemy(scene, 'gobbler', x, groundY, { still })); break;
       case 'flyer': E.enemies.push(makeEnemy(scene, 'whirlie', x, y, { axis: 'x', still })); break;
       case 'flyerV': E.enemies.push(makeEnemy(scene, 'whirlie', x, y, { axis: 'y', still })); break;
+      case 'skeleton': E.enemies.push(makeEnemy(scene, 'skeleton', x, groundY, { key: scene.textures.exists('skeleton3d') ? 'skeleton3d' : 'skeleton' })); break;
+      case 'skeletonW': E.enemies.push(makeEnemy(scene, 'skeletonW', x, groundY, { key: scene.textures.exists('skeletonW3d') ? 'skeletonW3d' : 'skeleton' })); break;
+      case 'boss': E.enemies.push(makeEnemy(scene, 'boss', x, groundY, { key: scene.textures.exists('boss3d') ? 'boss3d' : scene.textures.exists('skeletonW3d') ? 'skeletonW3d' : 'skeleton' })); break;
+      case 'blade': case 'bow': {
+        const glow = bimg(scene, x, y, s.type === 'blade' ? 'glowCyan' : 'glowOrange').setDepth(29).setBlendMode('ADD');
+        glow.setScale(glow.baseScale * 1.9);
+        const img = bimg(scene, x, y, s.type === 'blade' ? 'wpn_blade' : 'wpn_bow').setDepth(30);
+        E.weapons.push({ x, y, img, glow, kind: s.type, taken: false, phase: x * 0.01 });
+        break;
+      }
       case 'urchin': E.enemies.push(makeEnemy(scene, 'urchin', x, y, {})); break;
       case 'jelly': E.enemies.push(makeEnemy(scene, 'jelly', x, y, { axis: 'y' })); break;
       case 'spring': {
@@ -116,7 +126,7 @@ export function spawnEntities(scene, level) {
 }
 
 function makeEnemy(scene, kind, x, y, opts = {}) {
-  const key = kind;
+  const key = opts.key || kind;
   const sp = bsprite(scene, x, y, key).setDepth(32);
   const e = { kind, x, y, vx: -1, vy: 0, alive: true, dying: 0, sprite: sp, t: Math.random() * 6, dist: 0, onGround: true };
   if (kind === 'blinker') { e.w = 40; e.h = 40; e.speed = 72; e.spiky = false; }
@@ -125,12 +135,25 @@ function makeEnemy(scene, kind, x, y, opts = {}) {
     e.w = 34; e.h = 34; e.flying = true; e.spiky = false;
     e.baseX = x; e.baseY = y; e.axis = opts.axis || 'x'; e.range = opts.still ? 0 : 110;
   }
+  // skeletons: tougher walkers that take more than one hit
+  if (kind === 'skeleton') { e.w = 36; e.h = 62; e.speed = 66; e.spiky = false; e.hp = 2; e.walkFrames = 8; e.hitFrame = 8; e.stride = 7; e.bones = true; }
+  if (kind === 'skeletonW') { e.w = 42; e.h = 70; e.speed = 54; e.spiky = false; e.hp = 3; e.walkFrames = 8; e.hitFrame = 8; e.stride = 7; e.bones = true; }
+  // the Bone Captain: a giant skeleton that hunts the player, shrugs off hits and leaps
+  if (kind === 'boss') {
+    e.w = 74; e.h = 132; e.speed = 82; e.spiky = false; e.hp = 18; e.maxHp = 18; e.walkFrames = 8; e.hitFrame = 8; e.stride = 13; e.bones = true;
+    e.boss = true; e.name = 'THE BONE CAPTAIN'; e.leapT = 3.2; e.windT = 0; e.homeX = x;
+    if (opts.key !== 'boss3d') sp.setScale(sp.baseScale * 1.85);
+  }
+  if (opts.key && !/3d$/.test(opts.key)) { e.walkFrames = 4; e.hitFrame = 0; }       // drawn fallback sheet
   if (kind === 'urchin') { e.w = 36; e.h = 36; e.flying = true; e.spiky = true; e.baseX = x; e.baseY = y; e.axis = 'x'; e.range = 0; e.frames = 3; e.fps = 3; e.sway = 0.25; }
   if (kind === 'jelly') { e.w = 34; e.h = 38; e.flying = true; e.spiky = false; e.baseX = x; e.baseY = y; e.axis = 'y'; e.range = 96; e.frames = 3; e.fps = 4; e.rate = 0.7; e.sway = 0.6; }
   if (opts.still) e.speed = 0;
   e.vx = -e.speed || 0;
   return e;
 }
+
+// after a white hit-flash, go back to the level's mood tint (if any)
+export function restTint(e) { if (!e.sprite || !e.sprite.active) return; if (e.baseTint !== undefined) e.sprite.setTint(e.baseTint); else e.sprite.clearTint(); }
 
 export function enemyBox(e) {
   if (e.flying) return { x: e.x - e.w / 2, y: e.y - e.h / 2, w: e.w, h: e.h };
@@ -159,13 +182,31 @@ export function updateEnemy(e, dt, level) {
     return;
   }
   // walker
+  if (e.hitT > 0) {                       // staggered by a hit: knocked back, no walking
+    e.hitT -= dt; e.vy += 2400 * dt;
+    const bd = { x: e.x, y: e.y, w: e.w - 6, h: e.h };
+    level.moveX(bd, (e.kbx || 0) * (e.boss ? 0.25 : 1) * dt); e.kbx = (e.kbx || 0) * Math.max(0, 1 - 7 * dt);
+    const hy2 = level.moveY(bd, e.vy * dt); if (hy2 && e.vy > 0) e.vy = 0;
+    e.x = bd.x; e.y = bd.y;
+    sp.setFrame(e.hitFrame || 0); sp.x = e.x; sp.y = e.y;
+    if (e.hitT <= 0) restTint(e);
+    return;
+  }
+  if (e.boss) bossBrain(e, dt);
+  else if (e.bones) {
+    // skeletons notice the player and come for them (but never walk off a ledge)
+    const d = e.targetX === undefined ? 999 : e.targetX - e.x;
+    if (e.blockT > 0) e.blockT -= dt;
+    if (Math.abs(d) < 310 && Math.abs(d) > 24) { const dir = Math.sign(d); e.vx = e.blockT > 0 ? 0 : level.groundAt(e.x + dir * (e.w / 2 + 6), e.y) ? dir * e.speed * 1.45 : 0; e.faceDir = dir; e.aggro = true; }
+    else if (e.aggro) { e.aggro = false; if (e.vx === 0) e.vx = -(e.faceDir || 1) * e.speed; else e.vx = Math.sign(e.vx) * e.speed; }
+  }
   e.vy += 2400 * dt;
   if (e.vy > 900) e.vy = 900;
   const body = { x: e.x, y: e.y, w: e.w - 6, h: e.h };
   const hx = level.moveX(body, e.vx * dt);
-  if (hx) e.vx = -e.vx;
+  if (hx) { if (e.aggro) { e.vx = 0; e.blockT = 0.5; } else e.vx = -e.vx; }
   const hy = level.moveY(body, e.vy * dt);
-  if (hy && e.vy > 0) { e.vy = 0; e.onGround = true; }
+  if (hy && e.vy > 0) { e.vy = 0; if (e.leaping) { e.leaping = false; e.slam = true; } e.onGround = true; }
   e.x = body.x; e.y = body.y;
   // turn at ledges
   if (e.onGround) {
@@ -173,10 +214,29 @@ export function updateEnemy(e, dt, level) {
     if (!level.groundAt(ahead, e.y)) e.vx = -e.vx;
   }
   e.dist += Math.abs(e.vx) * dt;
-  const frames = e.kind === 'gobbler' ? 4 : 4;
-  sp.setFrame(Math.floor(e.dist / 9) % frames);
-  sp.setFlipX(e.vx < 0);
+  sp.setFrame(e.windT > 0 ? (e.hitFrame || 0) : Math.floor(e.dist / (e.stride || 9)) % (e.walkFrames || 4));
+  if (e.vx !== 0) sp.setFlipX(e.vx < 0); else if (e.faceDir) sp.setFlipX(e.faceDir < 0);
   sp.x = e.x; sp.y = e.y;
+}
+
+// The boss walks at the player, speeds up when hurt, and every few seconds crouches and leaps:
+// the landing sends out a shockwave (handled by the scene through e.slam).
+function bossBrain(e, dt) {
+  const tx = e.targetX, sp = e.sprite;
+  if (tx === undefined || !e.awake) { e.vx = 0; return; }
+  const d = tx - e.x, dir = Math.sign(d) || 1, fast = e.hp <= e.maxHp / 2 ? 1.45 : 1;
+  e.faceDir = dir;
+  if (e.leaping) return;                                   // in the air: keep the leap's speed
+  if (e.windT > 0) {                                       // crouch before the leap
+    e.windT -= dt; e.vx = 0;
+    const k = 1 - e.windT / 0.55;
+    sp.setScale(sp.baseScale0 * (1 + 0.1 * k), sp.baseScale0 * (1 - 0.14 * k)); sp.setTint(0xffb090);
+    if (e.windT <= 0) { sp.setScale(sp.baseScale0); restTint(e); e.leaping = true; e.onGround = false; e.vy = -860; e.vx = dir * Math.min(430, Math.max(140, Math.abs(d) * 1.05)); e.leapT = (fast > 1 ? 2.4 : 3.4) + Math.random(); }
+    return;
+  }
+  e.leapT -= dt;
+  if (e.leapT <= 0 && e.onGround && Math.abs(d) < 640) { e.windT = 0.55; if (sp.baseScale0 === undefined) sp.baseScale0 = sp.scaleX; return; }
+  e.vx = Math.abs(d) > 22 ? dir * e.speed * fast : 0;
 }
 
 export function killEnemy(scene, e, how, dir) {

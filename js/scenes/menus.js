@@ -5,18 +5,38 @@ import { HeroSprite, idlePose } from '../game/herotex.js';
 import { LEVELS, LEVEL_ORDER } from '../game/levels.js';
 import { Vista, LOGO, ensureUiArt, panelTex, plankTex } from '../art/menuart.js';
 import {
-  txt, body, head, woodButton, panel, sliderRow, choiceRow, Menu, fmtTime, loadSave, storeResult, loadingThen,
-  getSettings, saveSettings, applySettings, getLeaderboard, GOLD, CREAM,
+  txt, body, head, woodButton, panel, sliderRow, choiceRow, actionRow, Menu, fmtTime, loadSave, storeResult, loadingThen,
+  getSettings, saveSettings, applySettings, GOLD, CREAM,
 } from './ui.js';
+import { askName } from './namebox.js';
+import { ensureWorldArt } from './worldart.js';
+import { getPlayer, playerName, setPlayerName, recordRun, submitRun, fetchBoards, syncRuns, localBoards, isOnline, SCORE_RULE } from '../game/board.js';
 
 const WORLDS = [
   { id: 'sky', art: 'm_world_sky', blurb: 'Bounce, glide and wall-jump across the floating ruins.' },
-  { id: 'groove', art: 'm_world_groove', blurb: 'Run to the beat. Every jump lands on the music.' },
+  { id: 'groove', art: 'm_world_groove', blurb: 'Climb through the lantern-lit canopy at night.' },
   { id: 'chase', art: 'm_world_chase', blurb: 'The Gobbler King wakes. Run, and don’t look back.' },
   { id: 'coast', art: 'm_world_coast', name: 'The Sunken Coast', blurb: 'Swim through drowned temples under a turquoise tide.' },
+  { id: 'crypt', art: 'm_world_crypt', name: 'The Bone Vaults', blurb: 'Take up blade and crossbow against the skeleton guard.' },
 ];
 const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 const italic = { extra: { fontStyle: 'italic 700' } };
+const fmtNum = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+// ---- the player's name (for the shared leaderboard): asked once when it first matters
+let askedName = false, askedAtResults = false;
+async function ensureName(opts) {
+  if (playerName() || askedName) return playerName();
+  askedName = true;
+  const n = await askName(opts);
+  if (n) setPlayerName(n);
+  return playerName();
+}
+async function changeName() {
+  const n = await askName({ title: playerName() ? 'Change your name' : 'What’s your name?', skipLabel: 'Cancel' });
+  if (n) setPlayerName(n);
+  return playerName();
+}
 
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -68,7 +88,7 @@ export class TitleScene extends Phaser.Scene {
     const seed = bimg(this, 72, 663, 'm_ico_seed'); seed.setScale(seed.baseScale * 0.82);
     const blurb = body(this, 110, 663, 'Restore the lost seeds\nand bring colour back to the world.', 19, '#fff0d2', { ox: 0, align: 'left', ...italic });
     const ver = body(this, VIEW_W - 22, 24, 'v1.0.0', 17, '#fff3c8', { ox: 1, ...italic });
-    const credit = body(this, VIEW_W - 20, VIEW_H - 15, 'Made with Claude · art and music generated in code', 14, '#ffffff', { ox: 1, weight: '600' }).setAlpha(0.85);
+    const credit = body(this, VIEW_W - 20, VIEW_H - 15, 'Made with Claude · 3D models by Kay Lousberg (CC0)', 14, '#ffffff', { ox: 1, weight: '600' }).setAlpha(0.85);
     d.add([tag, sw, strip, seed, blurb, ver, credit]);
     this.deco = d; this.seedIcon = seed;
   }
@@ -146,24 +166,32 @@ export class TitleScene extends Phaser.Scene {
     const root = this.add.container(0, 0).setDepth(60);
     root.add(head(this, VIEW_W / 2, 78, 'Select World', 52, GOLD, { thick: 7 }));
     const save = loadSave(), cards = [];
-    WORLDS.forEach((w, i) => {
-      const x = VIEW_W / 2 + (i - 1.5) * 296, y = 374;
+    ensureWorldArt(this);
+    const list = WORLDS.filter((w) => w.locked || LEVELS[w.id]);
+    // five worlds share one row: the cards get a little narrower, everything else keeps its place
+    const slim = list.length > 4, CW = slim ? 236 : 268, PITCH = slim ? 248 : 296, BX = -CW / 2 + 24;
+    list.forEach((w, i) => {
+      const x = VIEW_W / 2 + (i - (list.length - 1) / 2) * PITCH, y = 374;
       const c = this.add.container(x, y);
       const glow = bimg(this, 0, 4, 'm_glow').setBlendMode('ADD').setAlpha(0);
-      glow.setScale(glow.baseScale * 1.9, glow.baseScale * 4.8);
-      const bg = bimg(this, 0, 0, panelTex(this, 268, 424));
-      const art = bimg(this, 0, -118, w.art);
+      glow.setScale(glow.baseScale * (slim ? 1.7 : 1.9), glow.baseScale * 4.8);
+      const bg = bimg(this, 0, 0, panelTex(this, CW, 424));
+      const art = bimg(this, 0, slim ? -126 : -118, w.art);
+      if (slim) art.setScale(art.baseScale * 0.885);
       const name = w.locked ? w.name : LEVELS[w.id].name;
-      const nameT = head(this, 0, -8, name, 25, w.locked ? '#c9b8a8' : CREAM, { extra: { wordWrap: { width: 232 } } });
-      const blurb = body(this, 0, 62, w.blurb, 16, w.locked ? '#a898a0' : '#f3dfc0', { weight: '600', extra: { wordWrap: { width: 222 }, lineSpacing: 3 } });
+      const nameT = head(this, 0, slim ? -26 : -8, name, slim ? 21 : 25, w.locked ? '#c9b8a8' : CREAM, { extra: { wordWrap: { width: CW - 30 } } });
+      const blurb = body(this, 0, slim ? 44 : 62, w.blurb, slim ? 15.5 : 16, w.locked ? '#a898a0' : '#f3dfc0', { weight: '600', extra: { wordWrap: { width: CW - 40 }, lineSpacing: 3 } });
       const s = save[w.id];
-      const best = w.locked ? '' : (s && s.done ? `${MEDALS[s.medal || 1]} · ${s.acorns}/${s.total} seeds · ${fmtTime(s.time)}` : 'Not played yet');
-      const bestT = body(this, 0, 122, best, 14.5, s && s.done ? '#b8e87a' : '#c9b29a', { weight: '800' });
+      const done = !w.locked && s && s.done;
+      const best = w.locked ? '' : !done ? 'Not played yet'
+        : slim ? `${MEDALS[s.medal || 1]} · ${fmtTime(s.time)}\n${s.acorns}/${s.total} seeds`
+          : `${MEDALS[s.medal || 1]} · ${s.acorns}/${s.total} seeds · ${fmtTime(s.time)}`;
+      const bestT = body(this, 0, slim ? 114 : 122, best, slim ? 13.5 : 14.5, done ? '#b8e87a' : '#c9b29a', { weight: '800', extra: { lineSpacing: 1 } });
       const tag = bimg(this, 0, 166, plankTex(this, 150, 40, w.locked ? 'dark' : 'gold', false));
       const tagT = txt(this, 0, 165, w.locked ? 'COMING SOON' : 'PLAY', w.locked ? 17 : 22, w.locked ? '#c9b8a8' : '#fffbe8', { stroke: w.locked ? '#1a0c06' : '#8a3f0e', thick: 4 });
       const badge = this.add.graphics();
-      badge.fillStyle(0x24140a, 1); badge.fillCircle(-110, -186, 23); badge.fillStyle(w.locked ? 0x6a5a66 : 0xffb23a, 1); badge.fillCircle(-110, -187, 19);
-      const num = txt(this, -110, -188, String(i + 1), 26, '#fffbe8', { stroke: '#5a2a08', thick: 4 });
+      badge.fillStyle(0x24140a, 1); badge.fillCircle(BX, -186, 23); badge.fillStyle(w.locked ? 0x6a5a66 : 0xffb23a, 1); badge.fillCircle(BX, -187, 19);
+      const num = txt(this, BX, -188, String(i + 1), 26, '#fffbe8', { stroke: '#5a2a08', thick: 4 });
       c.add([glow, bg, art, nameT, blurb, bestT, tag, tagT, badge, num]);
       if (w.locked) {
         art.setTint(0x6f6f96);
@@ -172,7 +200,7 @@ export class TitleScene extends Phaser.Scene {
         c.add([lockBg, lock]);
         c.setAlpha(0.86);
       } else {
-        c.setSize(268, 424).setInteractive({ useHandCursor: true });
+        c.setSize(CW, 424).setInteractive({ useHandCursor: true });
         c.hot = false;
         c.setHot = (hot) => {
           if (c.hot === hot) return; c.hot = hot;
@@ -199,70 +227,126 @@ export class TitleScene extends Phaser.Scene {
   // ---- settings
   buildSettings() {
     const root = this.add.container(0, 0).setDepth(60);
-    const P = panel(this, 792, 362, 664, 600, 'Settings'); root.add(P);
+    const P = panel(this, 792, 362, 664, 640, 'Settings'); root.add(P);
     const st = getSettings;
-    const music = sliderRow(this, -186, 'Music volume', () => st().music, (v) => saveSettings({ music: v }));
-    const sfx = sliderRow(this, -140, 'Sound effects', () => st().sfx, (v) => saveSettings({ sfx: v }));
+    const music = sliderRow(this, -194, 'Music volume', () => st().music, (v) => saveSettings({ music: v }));
+    const sfx = sliderRow(this, -150, 'Sound effects', () => st().sfx, (v) => saveSettings({ sfx: v }));
     // changing quality rebuilds the title right away (fewer rays, sparkles, butterflies and leaves on Low)
-    const quality = choiceRow(this, -94, 'Graphics quality', () => (st().quality === 'low' ? 'Low' : 'High'), () => {
+    const quality = choiceRow(this, -106, 'Graphics quality', () => (st().quality === 'low' ? 'Low' : 'High'), () => {
       saveSettings({ quality: st().quality === 'low' ? 'high' : 'low' });
       this.time.delayedCall(120, () => this.scene.restart({ open: 'settings', focus: 2 }));
     });
-    const fs = choiceRow(this, -48, 'Fullscreen', () => (document.fullscreenElement ? 'On' : 'Off'), () => toggleFullscreen());
-    const mute = choiceRow(this, -2, 'Sound', () => (st().muted ? 'Muted' : 'On'), () => saveSettings({ muted: !st().muted }));
+    const fs = choiceRow(this, -62, 'Fullscreen', () => (document.fullscreenElement ? 'On' : 'Off'), () => toggleFullscreen());
+    const mute = choiceRow(this, -18, 'Sound', () => (st().muted ? 'Muted' : 'On'), () => saveSettings({ muted: !st().muted }));
+    const who = actionRow(this, 26, 'Player name', () => playerName() || 'Not set', (redraw) => changeName().then(() => { if (who.scene) redraw(); }));
     this.fsRow = fs;
-    P.add([music, sfx, quality, fs, mute]);
-    P.add(this.add.rectangle(0, 30, 554, 2, 0xffd98a, 0.25));
-    P.add(head(this, -270, 56, 'Controls', 24, GOLD, { ox: 0 }));
+    P.add([music, sfx, quality, fs, mute, who]);
+    P.add(this.add.rectangle(0, 54, 554, 2, 0xffd98a, 0.25));
+    P.add(head(this, -270, 78, 'Controls', 24, GOLD, { ox: 0 }));
     if (view.isTouch) {
-      P.add(body(this, -270, 122, 'Use the on-screen buttons:\n◀ ▶  run        ⬆  jump (tap again in the air and hold to glide)\n✊  punch        II  pause', 17, CREAM, { ox: 0, align: 'left', weight: '600', extra: { lineSpacing: 8 } }));
+      P.add(body(this, -270, 146, 'Use the on-screen buttons:\n◀ ▶  run        ⬆  jump (tap again in the air and hold to glide)\n✊  punch        II  pause', 17, CREAM, { ox: 0, align: 'left', weight: '600', extra: { lineSpacing: 8 } }));
     } else {
       const L = [['Run', '← →  or  A D'], ['Jump', 'Space,  ↑  or  W'], ['Glide', 'jump again in the air, hold'], ['Wall-jump', 'jump off a wall'], ['Sprint', 'hold Shift']];
       const R = [['Punch', 'X'], ['Punch up', 'hold ↑ and press X'], ['Ground pound', '↓ + X in the air'], ['Pause', 'Esc  or  P'], ['Fullscreen', 'F']];
       const cell = (x, y, k, v, kw) => { P.add(body(this, x, y, k, 15.5, '#ffd98a', { ox: 0, weight: '800' })); P.add(body(this, x + kw, y, v, 15.5, CREAM, { ox: 0, weight: '600' })); };
-      L.forEach(([k, v], i) => cell(-270, 92 + i * 25, k, v, 92));
-      R.forEach(([k, v], i) => cell(24, 92 + i * 25, k, v, 116));
+      L.forEach(([k, v], i) => cell(-270, 112 + i * 24, k, v, 92));
+      R.forEach(([k, v], i) => cell(24, 112 + i * 24, k, v, 116));
     }
-    const back = woodButton(this, 0, 246, 'Back', () => this.show('main'), { w: 210, h: 54, size: 25, icon: 'm_ico_back' });
+    const back = woodButton(this, 0, 270, 'Back', () => this.show('main'), { w: 210, h: 54, size: 25, icon: 'm_ico_back' });
     P.add(back);
-    return { root, menu: new Menu([music, sfx, quality, fs, mute, back], { onBack: () => this.show('main'), start: this.focusAt }), dim: 0.25 };
+    return { root, menu: new Menu([music, sfx, quality, fs, mute, who, back], { onBack: () => this.show('main'), start: this.focusAt }), dim: 0.25, onShow: () => who.refresh() };
   }
 
-  // ---- leaderboard (local scores + labelled demo rows)
+  // ---- leaderboard: shared by everyone who plays (falls back to this device's scores offline)
   buildLeaderboard() {
     const root = this.add.container(0, 0).setDepth(60);
-    const P = panel(this, 792, 362, 664, 580, 'Leaderboard'); root.add(P);
-    const ids = LEVEL_ORDER; let wi = 0;
-    const cols = [[-262, 0], [-214, 0], [70, 1], [168, 1], [270, 1]];
-    ['#', 'Player', 'Seeds', 'Time', 'Score'].forEach((h, k) => P.add(body(this, cols[k][0], -116, h, 15, '#c9b29a', { ox: cols[k][1], weight: '800' })));
-    const rows = [];
-    for (let i = 0; i < 5; i++) {
-      const y = -78 + i * 44;
-      const strip = this.add.rectangle(0, y, 580, 38, 0xffffff, i % 2 ? 0.04 : 0.08);
-      const cells = cols.map(([x, ox]) => body(this, x, y, '', 19, CREAM, { ox, weight: '700' }));
-      const tag = body(this, 0, y, '', 13, '#b8a898', { ox: 0, ...italic });
-      P.add([strip, ...cells, tag]);
-      rows.push({ strip, cells, tag });
-    }
-    const render = () => {
-      const data = getLeaderboard(ids[wi]);
-      rows.forEach((r, i) => {
-        const d = data[i];
-        r.strip.setVisible(!!d); r.tag.setVisible(!!d && d.demo); r.cells.forEach((c) => c.setVisible(!!d));
-        if (!d) return;
-        const vals = [String(i + 1), d.name, String(d.seeds), fmtTime(d.time), String(d.score)];
-        r.cells.forEach((c, k) => { c.setText(vals[k]); c.setColor(d.you ? '#ffe36a' : CREAM); });
-        r.strip.setFillStyle(d.you ? 0xffc23a : 0xffffff, d.you ? 0.2 : (i % 2 ? 0.04 : 0.08));
-        r.tag.setText('demo').setPosition(r.cells[1].x + r.cells[1].width + 10, r.cells[1].y + 2);
-      });
-      empty.setVisible(!data.some((d) => d.you));
+    const P = panel(this, 792, 362, 700, 664, 'Leaderboard'); root.add(P);
+    const ids = ['overall', ...LEVEL_ORDER];
+    let bi = 0, data = null, state = 'loading';
+    const boardName = (id) => (id === 'overall' ? 'Overall' : LEVELS[id].name);
+    const COLS = {
+      world: [['#', -306, 0.5], ['Player', -280, 0], ['Score', 64, 1], ['Seeds', 136, 1], ['Time', 228, 1], ['Medal', 312, 1]],
+      overall: [['#', -306, 0.5], ['Player', -280, 0], ['Score', 64, 1], ['Worlds', 180, 1], ['Seeds', 312, 1]],
     };
-    const world = choiceRow(this, -164, 'World', () => LEVELS[ids[wi]].name, (d) => { wi = (wi + d + ids.length) % ids.length; render(); }, 560);
-    const empty = body(this, 0, 150, 'Finish this world to put your own score on the board.', 16, '#ffe9a8', { weight: '700' });
-    const note = body(this, 0, 182, 'Scores are kept on this device. Rows marked “demo” are examples.', 14, '#b8a898', { weight: '600', ...italic });
-    const back = woodButton(this, 0, 236, 'Back', () => this.show('main'), { w: 210, h: 54, size: 25, icon: 'm_ico_back' });
-    P.add([world, empty, note, back]);
-    return { root, menu: new Menu([world, back], { onBack: () => this.show('main') }), dim: 0.25, onShow: render };
+    const HY = -180, Y0 = -152, STEP = 28, MY = Y0 + 10 * STEP + 10;
+    const heads = [], rows = [];
+    for (let k = 0; k < 6; k++) { const h = body(this, 0, HY, '', 14, '#c9b29a', { weight: '800' }); P.add(h); heads.push(h); }
+    for (let i = 0; i < 11; i++) {
+      const y = i < 10 ? Y0 + i * STEP : MY;
+      const strip = this.add.rectangle(0, y, 640, 25, 0xffffff, 0.06);
+      const cells = [];
+      for (let k = 0; k < 6; k++) cells.push(body(this, 0, y, '', 17, CREAM, { weight: '700' }));
+      P.add([strip, ...cells]);
+      rows.push({ strip, cells, y });
+    }
+    // a small crown for whoever leads the board
+    const crown = this.add.graphics();
+    const pts = [[-11, 7], [-13, -6], [-6, 0], [0, -9], [6, 0], [13, -6], [11, 7]].map(([x, y]) => new Phaser.Geom.Point(x, y));
+    crown.fillStyle(0x2a160a, 1); crown.fillPoints(pts.map((q) => new Phaser.Geom.Point(q.x * 1.18, q.y * 1.22 + 0.6)), true);
+    crown.fillStyle(0xffc23a, 1); crown.fillPoints(pts, true);
+    crown.fillStyle(0xfff3b0, 1); crown.fillRect(-9, 3, 18, 2.4);
+    const dots = body(this, -306, MY - 17, '· · ·', 13, '#c9b29a', { weight: '800' });
+    const empty = body(this, 0, Y0 + 4 * STEP, '', 19, '#ffe9a8', { weight: '700', extra: { wordWrap: { width: 520 }, lineSpacing: 6 } });
+    const status = body(this, 0, 170, '', 14.5, '#b8e87a', { weight: '800' });
+    const rule = body(this, 0, 192, SCORE_RULE, 12.5, '#b8a898', { weight: '600', ...italic });
+    const who = body(this, 0, 220, '', 16, '#f3dfc0', { weight: '700' });
+    P.add([crown, dots, empty, status, rule, who]);
+
+    const render = () => {
+      const id = ids[bi], kind = id === 'overall' ? 'overall' : 'world', cols = COLS[kind];
+      heads.forEach((h, k) => { const c = cols[k]; h.setVisible(!!c); if (c) h.setText(c[0]).setPosition(c[1], HY).setOrigin(c[2], 0.5); });
+      const src = data || localBoards(), b = src.boards[id] || { top: [], count: 0, me: null };
+      const myPub = src.offline ? 'local' : (getPlayer().pub || '');
+      const list = b.top.slice(0, 10);
+      const outside = b.me && !list.some((r) => r.pub === b.me.pub) ? b.me : null;
+      crown.setVisible(false);
+      rows.forEach((row, i) => {
+        const d = i < 10 ? list[i] : outside;
+        row.strip.setVisible(!!d);
+        row.cells.forEach((c) => c.setVisible(false));
+        if (!d) return;
+        const you = !!myPub && d.pub === myPub, lead = d.rank === 1;
+        const vals = kind === 'overall' ? [String(d.rank), d.name, fmtNum(d.score), `${d.worlds} of ${LEVEL_ORDER.length}`, fmtNum(d.seeds)]
+          : [String(d.rank), d.name, fmtNum(d.score), String(d.seeds), fmtTime(d.time), MEDALS[d.medal] || ''];
+        cols.forEach((c, k) => {
+          row.cells[k].setVisible(true).setText(vals[k]).setOrigin(c[2], 0.5).setPosition(c[1] + (k === 1 && lead ? 30 : 0), row.y).setColor(you ? '#ffe36a' : lead ? '#fff3b0' : CREAM);
+        });
+        row.strip.setFillStyle(you ? 0xffc23a : 0xffffff, you ? 0.24 : (i % 2 ? 0.035 : 0.075));
+        if (lead) crown.setVisible(true).setPosition(cols[1][1] + 12, row.y);
+      });
+      dots.setVisible(!!outside);
+      const none = !list.length;
+      empty.setVisible(none);
+      if (none) empty.setText(state === 'loading' ? 'Fetching the board…' : src.offline ? 'Finish a world to put your score on the board.' : 'No scores here yet.\nBe the first!');
+      if (state === 'loading') status.setText('Fetching the shared board…').setColor('#c9b29a');
+      else if (src.offline) status.setText('Offline: showing the scores saved on this device.').setColor('#ffb98a');
+      else status.setText(`${src.scope && src.scope !== 'live' ? 'Test board' : 'Shared board'} · ${b.count} ${b.count === 1 ? 'player' : 'players'} here · ${src.players} in all`).setColor('#b8e87a');
+      who.setText(playerName() ? `Playing as  ${playerName()}` : 'No name yet: add one to join the board');
+      nameBtn.label.setText(playerName() ? 'Change name' : 'Add name');
+    };
+    const alive = () => !!root.scene && this.mode === 'leaderboard';
+    const refresh = async (force) => {
+      state = 'loading'; render();
+      let d = await fetchBoards(force);
+      if (!root.scene) return;
+      data = d; state = d ? 'online' : 'offline';
+      if (alive()) render();
+      if (d && await syncRuns(d)) {                       // sent something played offline or before a name was set
+        d = await fetchBoards(true);
+        if (!d || !root.scene) return;
+        data = d;
+        if (alive()) render();
+      }
+    };
+    const board = choiceRow(this, -218, 'Board', () => boardName(ids[bi]), (d) => { bi = (bi + d + ids.length) % ids.length; render(); }, 600);
+    const nameBtn = woodButton(this, -140, 270, 'Change name', () => changeName().then(() => { if (root.scene) refresh(true); }), { w: 252, h: 54, size: 23 });
+    const back = woodButton(this, 150, 270, 'Back', () => this.show('main'), { w: 200, h: 54, size: 25, icon: 'm_ico_back' });
+    P.add([board, nameBtn, back]);
+    const onShow = () => {
+      refresh(false);
+      if (!playerName() && !askedName) ensureName({ sub: 'Add it to see yourself on the board with your team.' }).then(() => { if (root.scene) refresh(true); });
+    };
+    return { root, menu: new Menu([board, nameBtn, back], { onBack: () => this.show('main') }), dim: 0.25, onShow };
   }
 
   // ---- quit
@@ -286,6 +370,7 @@ export class TitleScene extends Phaser.Scene {
 
   startLevel(id) {
     if (this.leaving) return;
+    if (!playerName() && !askedName) { ensureName().then(() => { if (this.sys.isActive()) this.startLevel(id); }); return; }
     this.leaving = true;
     sound.unlock();
     const cam = this.cameras.main;
@@ -332,6 +417,7 @@ export class ResultsScene extends Phaser.Scene {
   create() {
     const r = this.r;
     this.t = 0; this.leaving = false;
+    sound.playMusic('results');          // a short victory fanfare, played once
     const cam = setupCamera(this);
     ensureUiArt(this);
     this.vista = new Vista(this, { cliff: false, dim: 0.32, low: getSettings().quality === 'low' });
@@ -369,6 +455,31 @@ export class ResultsScene extends Phaser.Scene {
     P.add([m, ms]);
     this.tweens.add({ targets: m, alpha: 1, scale: { from: 2.2, to: 1 }, delay: 1300, duration: 380, ease: 'Back.easeOut', onStart: () => sound.sfx('medal') });
     this.tweens.add({ targets: ms, alpha: 1, delay: 1500, duration: 300 });
+
+    // score for the shared leaderboard (kept on this device too)
+    const run = { seeds: r.acorns, jars: r.jars, time: r.time, medal: r.medal };
+    const { score, best } = recordRun(r.level, run);
+    const scoreT = txt(this, 250, 58, fmtNum(score), 40, '#ffe36a', { thick: 6, shadow: true }).setAlpha(0);
+    const scoreL = body(this, 250, 90, best ? 'score · your best' : 'score', 16, '#c9b29a', { weight: '800' }).setAlpha(0);
+    const rankT = body(this, 250, 122, '', 15, '#f3dfc0', { weight: '800', align: 'center', extra: { wordWrap: { width: 290 }, lineSpacing: 1 } }).setAlpha(0);
+    P.add([scoreT, scoreL, rankT]);
+    this.tweens.add({ targets: [scoreT, scoreL, rankT], alpha: 1, delay: 1750, duration: 320 });
+    const say = (str, col) => { if (!rankT.scene) return; rankT.setText(str); rankT.setColor(col || '#f3dfc0'); };
+    const send = async () => {
+      if (!playerName()) { say('Add your name in Settings to join the leaderboard', '#ffb98a'); return; }
+      say('Sending to the leaderboard…');
+      const res = await submitRun(r.level, run);
+      if (res) say(`World rank #${res.rank} of ${res.count}${res.overall ? ` · Overall #${res.overall.rank}` : ''}`, '#b8e87a');
+      else say(isOnline() === false ? 'Offline: saved on this device' : 'Saved on this device', '#c9b29a');
+    };
+    if (playerName() || askedAtResults) send();
+    else {
+      askedAtResults = true;
+      this.time.delayedCall(2300, () => {
+        if (this.leaving) { send(); return; }
+        askName({ title: 'Put your score on the board?', sub: 'Add your name and your team will see how you did.' }).then((n) => { if (n) setPlayerName(n); send(); });
+      });
+    }
 
     const next = LEVEL_ORDER[LEVEL_ORDER.indexOf(r.level) + 1];
     const btns = [];
