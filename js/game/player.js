@@ -38,6 +38,7 @@ export class Player {
     this.tail = [];
     for (let i = 0; i < 9; i++) this.tail.push({ x: x - 10 - i * 4, y: y - 16 - i * 4 });
     this.frozen = false;
+    this.autoRun = 0;
   }
 
   // ---- once per frame: read input ----
@@ -96,7 +97,8 @@ export class Player {
     } else {
       a = this.moveX !== 0 ? PHYS.airAccel : PHYS.airDecel;
     }
-    if (!this.pounding) this.vx = approach(this.vx, target, a * ctrl * dt);
+    if (this.autoRun && !this.won && !this.dead) { this.vx = this.hurtT > 0 ? this.autoRun * 0.6 : this.autoRun; this.facing = 1; }
+    else if (!this.pounding) this.vx = approach(this.vx, target, a * ctrl * dt);
     if (this.moveX !== 0 && this.wallLock <= 0 && this.punchT < 0 && !this.wallSliding && this.hurtT <= 0) this.facing = this.moveX;
 
     // ---- jump / wall jump / glide start ----

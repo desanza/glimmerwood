@@ -21,9 +21,10 @@ export class HUDScene extends Phaser.Scene {
     // hearts
     this.hearts = [];
     for (let i = 0; i < 3; i++) this.hearts.push(bimg(this, 140 + i * 36, 96, 'icon_heart'));
-    // critter jars
+    // critter jars (only when the level has some)
     this.jarIcon = bimg(this, 268, 96, 'icon_jar');
     this.jarTxt = txt(this, 290, 98, '0/3', 26, '#c9f4ff', { ox: 0 });
+    if (!this.play.state.jarsTotal) { this.jarIcon.setVisible(false); this.jarTxt.setVisible(false); }
 
     // timer pill + pause button
     const g = this.add.graphics();
@@ -36,6 +37,11 @@ export class HUDScene extends Phaser.Scene {
     this.pauseBtn = this.add.container(VIEW_W - 58, 48, [pb]).setSize(64, 64).setInteractive({ useHandCursor: true });
     this.pauseBtn.on('pointerdown', () => { if (!this.paused) this.play.pauseGame(); });
 
+    // beat dots for music levels
+    this.dots = [];
+    if (this.play.mx) {
+      for (let i = 0; i < 4; i++) this.dots.push(this.add.circle(VIEW_W / 2 - 54 + i * 36, VIEW_H - 34, 11, 0xffffff, 1).setStrokeStyle(4, 0x2a1630));
+    }
     // toast
     this.toastTxt = txt(this, VIEW_W / 2, 140, '', 44, '#fff6b0').setAlpha(0);
     this.lastToast = null;
@@ -66,15 +72,24 @@ export class HUDScene extends Phaser.Scene {
     S.jarBump = Math.max(0, S.jarBump - dt * 2.5);
     this.jarIcon.setScale(this.jarIcon.baseScale * (1 + Math.sin(S.jarBump * Math.PI) * 0.4));
     this.timeTxt.setText(fmtTime(S.time));
+    if (this.dots.length) {
+      const M = P.mx, cur = ((Math.floor(M.beat) % 4) + 4) % 4;
+      this.dots.forEach((d, i) => {
+        const on = i === cur;
+        d.setFillStyle(on ? (i === 0 ? 0xffd84a : 0x7fe0ff) : 0xffffff, on ? 1 : 0.35);
+        d.setScale(on ? 1 + 0.5 * M.pulse : 0.8);
+      });
+    }
     this.portrait.rotation = Math.sin(time / 700) * 0.04;
 
     // toast
     if (S.toast && S.toast !== this.lastToast) {
       this.lastToast = S.toast;
-      this.toastTxt.setText(S.toast.msg).setAlpha(1).setScale(0.4).setY(150);
+      const big = S.toast.big;
+      this.toastTxt.setText(S.toast.msg).setAlpha(1).setScale(0.4).setY(big ? 300 : 150).setFontSize(big ? 110 : 44).setStroke('#2a1630', big ? 18 : 9);
       this.tweens.killTweensOf(this.toastTxt);
-      this.tweens.add({ targets: this.toastTxt, scale: 1, duration: 380, ease: 'Back.easeOut' });
-      this.tweens.add({ targets: this.toastTxt, alpha: 0, y: 120, delay: 1100, duration: 400 });
+      this.tweens.add({ targets: this.toastTxt, scale: 1, duration: big ? 220 : 380, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: this.toastTxt, alpha: 0, y: big ? 270 : 120, delay: big ? 260 : 1100, duration: big ? 220 : 400 });
     }
   }
 
@@ -107,6 +122,7 @@ export class HUDScene extends Phaser.Scene {
     this.showPause(false);
     sound.setVolume({ music: 0.55 });
     this.scene.resume('Play');
+    this.play.onResume();
   }
 
   leave(where) {

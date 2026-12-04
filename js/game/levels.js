@@ -162,5 +162,81 @@ function skyRuins() {
   };
 }
 
-export const LEVELS = { sky: skyRuins() };
-export const LEVEL_ORDER = ['sky'];
+// ---------------------------------------------------------------------------------------------
+// Level 2 · Lantern Groove: a music level. Zip runs by himself in time with the 'groove' song
+// (120 BPM, 3 tiles per beat), so every jump, punch and acorn lands on the beat.
+function lanternGroove() {
+  const TPB = 3, BARS = 32, X0 = 8, H = 14, G = 10;
+  const W = X0 + BARS * 4 * TPB + 28;
+  const b = grid(W, H);
+  const X = (beat) => X0 + Math.round(beat * TPB);
+  b.ground(0, W - 1, G);
+  b.put(X0, G - 1, 'P');
+
+  const free = (x, y) => b.rows()[y][x] === '.';
+  const acorn = (beat, row = G - 1) => { const x = X(beat); if (free(x, row)) b.put(x, row, 'o'); };
+  const run = (bar, half = false) => { for (let i = 0; i < 4; i += half ? 0.5 : 1) acorn(bar * 4 + i); };
+  // acorns along Zip's real jump arc (288 px/s run, full jump) taking off at `beat`
+  const jumpArc = (beat, hold = true) => {
+    for (let t = 0.08; t < (hold ? 0.74 : 0.42); t += 0.11) {
+      const up = Math.min(t, 0.41), down = Math.max(0, t - 0.41);
+      const h = 965 * up - 0.5 * 2350 * up * up - 0.5 * 3300 * down * down;
+      const x = Math.floor((X(beat) * 48 + 24 + 288 * t) / 48), y = Math.floor((G * 48 - h - 20) / 48);
+      if (y >= 0 && free(x, y)) b.put(x, y, 'o');
+    }
+  };
+  const gap = (beat, w = 2) => { b.clear(X(beat) + 1, G, X(beat) + w, H - 1); jumpArc(beat); };
+  const enemy = (beat) => b.put(X(beat) + 1, G - 1, 'e');
+  const flyer = (beat) => b.put(X(beat) + 1, G - 1, 'f');
+  const thorns = (beat, w = 2) => { b.put(X(beat) + 1, G - 1, '^'.repeat(w)); jumpArc(beat); };
+  const cp = (beat) => b.put(X(beat), G - 1, 'C');
+  const pad = (beat, pit = 7) => {
+    b.put(X(beat), G - 1, 'u');
+    b.clear(X(beat) + 2, G, X(beat) + 1 + pit, H - 1);
+    // big arc of acorns over the pit
+    for (let i = 0; i <= 6; i++) { const t = i / 6, x = X(beat) + 1 + Math.round(t * (pit + 1)), y = Math.round(G - 2 - Math.sin(t * Math.PI) * 6); if (free(x, y)) b.put(x, y, 'o'); }
+  };
+
+  // bars 0-7 (verse)
+  run(0); run(1);
+  gap(8); acorn(10); acorn(11);
+  gap(12); gap(14);
+  acorn(16); enemy(17); acorn(18); enemy(19);
+  gap(20); enemy(22);
+  acorn(24); thorns(25); acorn(27);
+  run(7);
+  // bars 8-15
+  cp(32); acorn(33); acorn(34); acorn(35);
+  gap(36, 3); acorn(38); acorn(39);
+  pad(40); acorn(43);
+  acorn(44); acorn(45); flyer(46); acorn(47);
+  gap(48); enemy(50);
+  thorns(52); thorns(54);
+  run(14); run(15, true);
+  // bars 16-23 (chorus)
+  cp(64); pad(66); acorn(69); enemy(71);
+  gap(72); gap(73); gap(74); acorn(75);
+  enemy(76); acorn(77); enemy(78); acorn(79);
+  cp(80); pad(81, 19);
+  for (let i = 0; i < 9; i++) { const x = X(81) + 3 + i * 2, y = G - 8 + Math.round(i * 0.75); if (free(x, y)) b.put(x, y, 'o'); }
+  acorn(89); acorn(90); enemy(91);
+  gap(92, 3); gap(94);
+  // bars 24-31 (final)
+  cp(96); thorns(97); acorn(98); enemy(99);
+  gap(100); pad(103);
+  acorn(106); enemy(107);
+  gap(108); gap(109); gap(110); acorn(111);
+  cp(112); pad(113); acorn(116); gap(118);
+  run(30, true); run(31, true);
+  b.put(X(128) + 3, G - 1, 'G');
+  b.put(X(128) - 2, G - 1, 'H');
+
+  return {
+    id: 'groove', name: 'Lantern Groove', theme: 'festival', terrain: 'festival', bg: '#1a1440',
+    mode: 'music', music: 'groove', songStart: 32, tilesPerBeat: TPB, still: true,
+    map: b.rows(), signs: [],
+  };
+}
+
+export const LEVELS = { sky: skyRuins(), groove: lanternGroove() };
+export const LEVEL_ORDER = ['sky', 'groove'];

@@ -40,6 +40,8 @@ export class PlayScene extends Phaser.Scene {
       this.add.image(ch.x, ch.y, key).setOrigin(0, 0).setScale(1 / ch.canvas.s).setDepth(10);
     });
     this.makeMotes();
+    this.bulbs = [];
+    if (def.mode === 'music') this.makeLightStrings(def);
 
     // things
     this.fx = new FX(this);
@@ -63,12 +65,41 @@ export class PlayScene extends Phaser.Scene {
     this.deathT = -1;
     this.glideFxT = 0;
 
+    this.mx = null;
+    if (def.mode === 'music') {
+      const info = sound.musicInfo(def.music);
+      const bpm = (info && info.bpm) || 120;
+      this.mx = { x0: st.x, ppb: def.tilesPerBeat * T, bps: bpm / 60, b0: def.songStart, hold: def.songStart, clock: def.songStart - 4, beat: def.songStart - 4, count: null, pulse: 0 };
+      this.spawnPoint = { x: st.x, y: this.player.y, beat: def.songStart };
+      sound.playMusic(def.music, { fromBeat: def.songStart - 4, fadeIn: 0 });
+    } else sound.playMusic(def.music || 'forest');
     this.scene.launch('HUD', { play: this });
     this.scene.bringToTop('HUD');
-    sound.playMusic(def.music || 'forest');
     cam.fadeIn(450, 20, 10, 40);
     this.events.once('shutdown', () => { sound.loop('glide', false); sound.loop('wallslide', false); });
     this.applyCamera(0);
+  }
+
+  // one sagging string of 8 bulbs per bar; bulbs light up in turn with the beat
+  makeLightStrings(def) {
+    const level = this.level, g = this.add.graphics().setDepth(-6);
+    const barW = def.tilesPerBeat * 4 * T, x0 = level.start.x;
+    const cols = [0xffd84a, 0xff6fb0, 0x7fe0ff, 0x9cff7a];
+    const top = 150;
+    g.lineStyle(3, 0x2a1630, 0.9);
+    for (let bar = -1; bar < 34; bar++) {
+      const xa = x0 + bar * barW, xb = xa + barW;
+      if (xb < 0 || xa > level.w) continue;
+      const curve = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(xa, top), new Phaser.Math.Vector2((xa + xb) / 2, top + 90), new Phaser.Math.Vector2(xb, top));
+      curve.draw(g, 24);
+      g.fillStyle(0x3a2440, 1); g.fillRect(xa - 4, top - 6, 8, 420);
+      for (let i = 0; i < 8; i++) {
+        const pt = curve.getPoint((i + 0.5) / 8);
+        const glow = bimg(this, pt.x, pt.y + 10, 'glowWhite').setDepth(-5).setBlendMode('ADD').setTint(cols[i % 4]);
+        const bulb = this.add.circle(pt.x, pt.y + 8, 5, cols[i % 4], 1).setDepth(-5).setStrokeStyle(2, 0x2a1630);
+        this.bulbs.push({ glow, bulb, beat: i % 4, half: i >= 4 });
+      }
+    }
   }
 
   makeMotes() {
@@ -89,9 +120,17 @@ export class PlayScene extends Phaser.Scene {
 
     if (input.pressed.pause && !S.done && !p.dead) { this.pauseGame(); return; }
 
+    if (this.mx) {
+      this.musicClock(dt);
+      if (this.mx.freezeUntil != null) {
+        if (this.mx.beat < this.mx.freezeUntil) { this.applyCamera(0); return; }
+        this.mx.freezeUntil = null;
+      }
+    }
     if (this.hitstopT > 0) { this.hitstopT -= dt; this.applyCamera(dt); return; }
 
     p.control();
+    if (this.mx) this.musicPre();
     let left = dt;
     while (left > 1e-6) {
       const h = Math.min(SUB, left);
@@ -100,6 +139,7 @@ export class PlayScene extends Phaser.Scene {
       p.step(h, this.level);
     }
     for (const m of this.E.movers) { m.solid.dx = 0; m.solid.dy = 0; }
+    if (this.mx) this.musicPost();
 
     if (!S.done && !p.dead) S.time += dt;
     this.updateThings(dt);
@@ -141,6 +181,62 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  // ------------------------------------------------------------------ music level
+  // advance the beat clock (audio clock when the song is playing, own clock otherwise)
+  musicClock(dt) {
+    const M = this.mx;
+    const b = sound.musicBeat();
+    if (sound.currentMusic() === this.def.music && b >= 0) {
+      if (Math.abs(b - M.clock) > 0.75 && this.t - (M.resyncT || -9) > 0.5) {
+        M.resyncT = this.t; // audio started late (e.g. unlocked mid-level): move the song to our beat
+        sound.playMusic(this.def.music, { fromBeat: M.clock, fadeIn: 0 });
+      } else M.clock = b;
+    } else M.clock += dt * M.bps;
+    M.beat = M.clock;
+    M.pulse = Math.pow(1 - (((M.beat % 1) + 1) % 1), 3);
+    const target = M.freezeUntil != null ? M.freezeUntil : M.hold;
+    if (M.beat < target) {
+      const n = Math.ceil(target - M.beat - 1e-3);
+      if (n !== M.count && n <= 3 && n >= 1) { M.count = n; this.toast(String(n), true); sound.sfx('ui_move'); }
+    } else if (M.count !== 0 && M.count !== null) { M.count = 0; this.toast('GO!', true); }
+  }
+
+  musicPre() {
+    const M = this.mx, p = this.player;
+    const running = M.beat >= M.hold && !p.dead && !p.won && !this.state.done;
+    p.autoRun = running ? M.ppb * M.bps : 0;
+    p.moveX = running ? 1 : 0;
+    p.sprint = false;
+  }
+
+  onResume() {
+    const M = this.mx;
+    if (!M || M.pausedAt == null) return;
+    // replay one bar before the pause point while everything stays frozen, then carry on
+    M.freezeUntil = M.pausedAt; M.clock = M.pausedAt - 4; M.beat = M.clock; M.count = null;
+    sound.playMusic(this.def.music, { fromBeat: M.pausedAt - 4, fadeIn: 0 });
+    M.pausedAt = null;
+  }
+
+  musicPost() {
+    const M = this.mx, p = this.player;
+    if (!p.autoRun) return;
+    const tx = M.x0 + (M.beat - M.b0) * M.ppb;
+    if (Math.abs(tx - p.x) < 0.5) return;
+    if (this.level.boxFree(tx, p.y, p.w, p.h)) p.x = tx;
+    else this.crash();
+  }
+
+  crash() {
+    const p = this.player;
+    if (p.dead) return;
+    this.camera.shake(0.6);
+    this.fx.hit(p.x + 14, p.y - 24);
+    p.hearts -= 1;
+    if (p.hearts <= 0) p.die();
+    else { sound.sfx('hurt'); this.respawn(false); }
+  }
+
   // ------------------------------------------------------------------ interactions
   updateThings(dt) {
     const p = this.player, E = this.E, S = this.state, t = this.t;
@@ -154,6 +250,7 @@ export class PlayScene extends Phaser.Scene {
       if (a.taken) continue;
       a.img.y = a.y + Math.sin(t * 3 + a.phase) * 4;
       a.img.rotation = Math.sin(t * 2 + a.phase) * 0.12;
+      if (this.mx) a.img.setScale(a.img.baseScale * (1 + 0.28 * this.mx.pulse));
       if (alive && near(a.x, a.y, 32, 22)) this.pickAcorn(a, 1);
     }
     for (const g of E.gems) {
@@ -188,6 +285,11 @@ export class PlayScene extends Phaser.Scene {
     for (const e of E.enemies) {
       if (e.gone) continue;
       updateEnemy(e, dt, this.level);
+      if (this.mx && e.alive) {
+        const k = this.mx.pulse;
+        e.sprite.setScale(e.sprite.baseScale * (1 + 0.1 * k), e.sprite.baseScale * (1 - 0.12 * k + 0.06));
+        e.sprite.setFlipX(true);
+      }
       if (!e.alive || !alive) continue;
       const eb = enemyBox(e);
       if (pk && rectsOverlap(pk, eb)) { this.hitEnemy(e, 'punch', p.facing); continue; }
@@ -223,7 +325,9 @@ export class PlayScene extends Phaser.Scene {
       if (f.on || !alive) continue;
       if (p.x > f.x - 24 && Math.abs(p.y - f.y) < 220) {
         f.on = true; f.sprite.setFrame(1);
-        this.spawnPoint = { x: f.x + 30, y: f.y };
+        this.spawnPoint = this.mx
+          ? { x: f.x, y: f.y, beat: Math.round(this.mx.b0 + (f.x - this.mx.x0) / this.mx.ppb) }
+          : { x: f.x + 30, y: f.y };
         sound.sfx('checkpoint');
         this.fx.checkpoint(f.x + 10, f.y - 90);
         this.toast('Checkpoint!');
@@ -265,6 +369,16 @@ export class PlayScene extends Phaser.Scene {
       }
     }
 
+    // light strings: the bulb for the current beat flashes
+    if (this.mx && this.bulbs.length) {
+      const M = this.mx, cur = ((Math.floor(M.beat) % 4) + 4) % 4, k = M.pulse;
+      for (const b of this.bulbs) {
+        const on = b.beat === cur;
+        b.glow.setAlpha(on ? 0.35 + 0.6 * k : 0.12);
+        b.glow.setScale(b.glow.baseScale * (on ? 1 + 0.7 * k : 0.7));
+      }
+    }
+
     // waterfalls
     for (const w of E.waterfalls) {
       w.ts.tilePositionY -= dt * 520 * view.artScale;
@@ -292,7 +406,7 @@ export class PlayScene extends Phaser.Scene {
     S.lastPick = this.t;
     S.acorns += value;
     if (value > 1) { sound.sfx('glimmer_big'); this.fx.bigCollect(a.x, a.y); this.toast(`+${value}`); }
-    else { sound.sfx('glimmer', { step: S.chain }); this.fx.collect(a.x, a.y); }
+    else { sound.sfx('glimmer', { step: S.chain, quantize: this.mx ? 16 : 0 }); this.fx.collect(a.x, a.y); }
     this.flyers.push({ im: a.img, x: a.img.x, y: a.img.y, t: 0 });
     a.img.setDepth(950);
   }
@@ -369,7 +483,7 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
-  toast(msg) { this.state.toast = { msg, t: 0 }; }
+  toast(msg, big = false) { this.state.toast = { msg, big, t: 0 }; }
 
   // ------------------------------------------------------------------ falling, dying, respawning
   checkFalls(dt) {
@@ -401,6 +515,11 @@ export class PlayScene extends Phaser.Scene {
       p.invuln = 1.2;
       this.hero.img.setScale(1 / this.hero.s);
       this.camera.snapTo(p.x, p.y);
+      if (this.mx) {
+        const M = this.mx, cpb = this.spawnPoint.beat;
+        M.hold = cpb; M.clock = cpb - 4; M.beat = cpb - 4; M.count = null;
+        sound.playMusic(this.def.music, { fromBeat: cpb - 4, fadeIn: 0 });
+      }
       sound.sfx('respawn');
       cam.fadeIn(260, 20, 10, 40);
     });
@@ -427,6 +546,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   pauseGame() {
+    if (this.mx) { this.mx.pausedAt = this.mx.beat; sound.stopMusic({ fadeOut: 0.08 }); }
     sound.sfx('pause');
     sound.loop('glide', false); sound.loop('wallslide', false);
     sound.setVolume({ music: 0.18 });

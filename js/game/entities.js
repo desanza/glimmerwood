@@ -8,6 +8,7 @@ export function spawnEntities(scene, level) {
     acorns: [], gems: [], hearts: [], jars: [], enemies: [], pads: [], flags: [], signs: [],
     blocks: [], crumbles: [], movers: [], waterfalls: [], goal: null, total: 0,
   };
+  const still = !!level.def.still;
   for (const s of level.spawns) {
     const x = s.x, y = s.y, groundY = (s.ty + 1) * T;
     switch (s.type) {
@@ -31,10 +32,10 @@ export function spawnEntities(scene, level) {
         E.jars.push({ x, y: hookY, img, chain, broken: false, phase: x * 0.02 });
         break;
       }
-      case 'walker': E.enemies.push(makeEnemy(scene, 'blinker', x, groundY)); break;
-      case 'spiky': E.enemies.push(makeEnemy(scene, 'gobbler', x, groundY)); break;
-      case 'flyer': E.enemies.push(makeEnemy(scene, 'whirlie', x, y, { axis: 'x' })); break;
-      case 'flyerV': E.enemies.push(makeEnemy(scene, 'whirlie', x, y, { axis: 'y' })); break;
+      case 'walker': E.enemies.push(makeEnemy(scene, 'blinker', x, groundY, { still })); break;
+      case 'spiky': E.enemies.push(makeEnemy(scene, 'gobbler', x, groundY, { still })); break;
+      case 'flyer': E.enemies.push(makeEnemy(scene, 'whirlie', x, y, { axis: 'x', still })); break;
+      case 'flyerV': E.enemies.push(makeEnemy(scene, 'whirlie', x, y, { axis: 'y', still })); break;
       case 'spring': {
         const glow = bimg(scene, x, groundY - 16, 'glowCyan').setDepth(17).setBlendMode('ADD');
         glow.setScale(glow.baseScale * 2.6, glow.baseScale * 1.5);
@@ -110,8 +111,9 @@ function makeEnemy(scene, kind, x, y, opts = {}) {
   if (kind === 'gobbler') { e.w = 50; e.h = 54; e.speed = 52; e.spiky = true; }
   if (kind === 'whirlie') {
     e.w = 34; e.h = 34; e.flying = true; e.spiky = false;
-    e.baseX = x; e.baseY = y; e.axis = opts.axis || 'x'; e.range = 110;
+    e.baseX = x; e.baseY = y; e.axis = opts.axis || 'x'; e.range = opts.still ? 0 : 110;
   }
+  if (opts.still) e.speed = 0;
   e.vx = -e.speed || 0;
   return e;
 }
