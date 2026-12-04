@@ -238,5 +238,74 @@ function lanternGroove() {
   };
 }
 
-export const LEVELS = { sky: skyRuins(), groove: lanternGroove() };
-export const LEVEL_ORDER = ['sky', 'groove'];
+// ---------------------------------------------------------------------------------------------
+// Level 3 · King's Chase: the Gobbler King chases Zip through sunset ruins; the screen scrolls
+// on its own, so keep running!
+function kingChase() {
+  const W = 266, H = 18, G = 13;
+  const b = grid(W, H);
+  b.ground(0, 23, G);
+  b.put(12, G - 1, 'P');
+  b.put(15, G - 1, 'oooooo');
+  // first gaps and monsters
+  b.arc(23, 27, G - 2, 3); b.ground(27, 40, G);
+  b.put(28, G - 1, 'e'); b.put(36, G - 1, 'ooo');
+  b.put(33, G - 1, '^^'); b.arc(31, 36, G - 2, 3);
+  b.arc(40, 45, G - 2, 3); b.ground(45, 58, G);
+  b.stone(49, 51, G - 2, G - 1).put(49, G - 3, 'ooo');
+  b.put(54, G - 1, 'oooo');
+  // crumbling bridge
+  b.put(59, G, 'XXXXXXXXXX'); b.put(59, G - 2, 'o.o.o.o.o.');
+  b.ground(69, 76, G);
+  b.put(70, G - 1, 'ooo');
+  b.put(75, G - 1, 'u');
+  for (let i = 0; i <= 6; i++) { const x = 76 + i, y = Math.round(G - 3 - Math.sin((i / 6) * Math.PI) * 6); b.put(x, y, 'o'); }
+  // checkpoint, whirlies
+  b.ground(83, 100, G);
+  b.put(86, G - 1, 'C');
+  b.put(92, G - 1, 'f'); b.put(97, G - 2, 'f');
+  b.put(89, G - 1, 'ooo'); b.put(94, G - 3, 'oo');
+  b.arc(100, 105, G - 2, 3); b.ground(105, 120, G);
+  // log steps with a gem on top
+  b.put(108, G - 3, '===').put(113, G - 6, '===');
+  b.put(108, G - 4, 'ooo').put(114, G - 7, '*');
+  b.put(118, G - 1, 'h');
+  b.arc(120, 125, G - 2, 4); b.ground(125, 140, G);
+  b.put(130, G - 1, '^^').arc(128, 133, G - 2, 3);
+  b.put(135, G - 1, 'e'); b.put(137, G - 1, 'ooo');
+  // crumbling bridge 2
+  b.put(141, G, 'XXXXXXXXXX'); b.put(141, G - 2, '.o.o.o.o.o');
+  // checkpoint, low tunnel with a monster inside
+  b.ground(151, 168, G);
+  b.put(153, G - 1, 'C');
+  b.stone(158, 166, 0, G - 3);
+  b.put(158, G - 1, 'ooo'); b.put(163, G - 1, 'e'); b.put(165, G - 1, 'oo');
+  b.put(168, G - 1, 'u');
+  for (let i = 0; i <= 6; i++) { const x = 169 + i, y = Math.round(G - 3 - Math.sin((i / 6) * Math.PI) * 6); b.put(x, y, 'o'); }
+  b.ground(176, 202, G);
+  b.put(182, G - 1, '^^^').arc(180, 186, G - 2, 4);
+  b.put(189, G - 1, 'e'); b.put(194, G - 1, 'f');
+  b.put(197, G - 1, 'oooo');
+  // pad hops over the cloud gap
+  b.put(201, G - 1, 'u');
+  for (let i = 0; i <= 6; i++) { const x = 202 + i, y = Math.round(G - 3 - Math.sin((i / 6) * Math.PI) * 6); b.put(x, y, 'o'); }
+  b.stone(209, 213, G, G + 1).put(212, G - 1, 'u');
+  for (let i = 0; i <= 6; i++) { const x = 213 + i, y = Math.round(G - 3 - Math.sin((i / 6) * Math.PI) * 6); b.put(x, y, 'o'); }
+  b.put(210, G - 1, 'C');
+  // home stretch
+  b.ground(220, W - 1, G);
+  b.put(224, G - 1, 'H');
+  b.put(228, G - 1, 'e').put(230, G - 1, 'oooo');
+  b.arc(234, 239, G - 2, 3); b.clear(235, G, 238, H - 1);
+  b.put(242, G - 1, 'oooooo');
+  b.put(254, G - 1, 'G');
+
+  return {
+    id: 'chase', name: "King's Chase", theme: 'ruins', terrain: 'ruins', bg: '#f0a070',
+    mode: 'chase', music: 'chase', chaseSpeed: 320,
+    map: b.rows(), signs: [],
+  };
+}
+
+export const LEVELS = { sky: skyRuins(), groove: lanternGroove(), chase: kingChase() };
+export const LEVEL_ORDER = ['sky', 'groove', 'chase'];

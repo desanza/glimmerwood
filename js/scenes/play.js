@@ -11,6 +11,7 @@ import { input } from '../engine/input.js';
 import { sound } from '../game/sound.js';
 import { HeroSprite } from '../game/herotex.js';
 import { Parallax } from './parallax.js';
+import { makeKing } from '../art/king.js';
 import { view, VIEW_W, VIEW_H, addTex, bimg, bsprite, setCamTopLeft } from '../engine/view.js';
 import { rectsOverlap, clamp, lerp, ease } from '../engine/util.js';
 
@@ -66,6 +67,14 @@ export class PlayScene extends Phaser.Scene {
     this.glideFxT = 0;
 
     this.mx = null;
+    this.chase = null;
+    if (def.mode === 'chase') {
+      makeKing(this);
+      const king = bsprite(this, 0, 0, 'king').setDepth(800);
+      king.setScale(king.baseScale * 1.5);
+      this.chase = { x: 0, speed: def.chaseSpeed || 300, delay: 1.6, king, debrisT: 0, rumbleT: 0 };
+      this.time.delayedCall(350, () => { sound.sfx('roar'); this.camera.shake(0.6); this.toast('RUN!', true); });
+    }
     if (def.mode === 'music') {
       const info = sound.musicInfo(def.music);
       const bpm = (info && info.bpm) || 120;
@@ -153,13 +162,42 @@ export class PlayScene extends Phaser.Scene {
       if (this.glideFxT <= 0) { this.glideFxT = 0.035; this.fx.glideTrail(p.x - p.facing * 18, p.y - 30); }
     }
 
+    if (this.chase) this.chaseUpdate(dt);
     this.checkFalls(dt);
     this.applyCamera(dt);
+  }
+
+  // ------------------------------------------------------------------ chase level
+  chaseUpdate(dt) {
+    const C = this.chase, p = this.player, S = this.state;
+    if (C.delay > 0) C.delay -= dt;
+    else if (!S.done && !p.dead) C.x += C.speed * dt;
+    C.x = Math.min(Math.max(C.x, p.x - VIEW_W * 0.62), this.level.w - VIEW_W);
+    const cy = this.camera.y;
+    const k = C.king;
+    k.x = C.x + 40 + Math.sin(this.t * 3.1) * 14;
+    k.y = cy + VIEW_H + 70 + Math.sin(this.t * 6.2) * 8 + (S.done ? (this.t - C.doneT) * 300 : 0);
+    k.setFrame(Math.floor(this.t * 3.2) % 2);
+    k.rotation = Math.sin(this.t * 3.1) * 0.05;
+    if (!S.done && !p.dead) {
+      C.rumbleT -= dt;
+      if (C.rumbleT <= 0) { C.rumbleT = 0.45; this.camera.shake(0.08); }
+      C.debrisT -= dt;
+      if (C.debrisT <= 0) { C.debrisT = 0.18; this.fx.rocks.explode(1, C.x + 200 + Math.random() * (VIEW_W - 200), cy + 30); }
+      if (p.x < C.x + 230) {
+        // caught!
+        sound.sfx('roar');
+        this.camera.shake(0.8);
+        p.hearts = 0;
+        p.die();
+      }
+    }
   }
 
   applyCamera(dt) {
     const p = this.player, c = this.camera;
     if (dt > 0) c.update(dt, p);
+    if (this.chase) { c.x = this.chase.x; c.clampToBounds(); }
     const cx = c.viewX(view.zoom), cy = c.viewY(view.zoom);
     setCamTopLeft(this.cameras.main, cx, cy);
     this.parallax.update(cx, cy, this.t);
@@ -515,6 +553,11 @@ export class PlayScene extends Phaser.Scene {
       p.invuln = 1.2;
       this.hero.img.setScale(1 / this.hero.s);
       this.camera.snapTo(p.x, p.y);
+      if (this.chase) {
+        this.chase.x = Math.max(0, p.x - 560); this.chase.delay = 1.2;
+        this.camera.x = this.chase.x;
+        this.time.delayedCall(200, () => { sound.sfx('roar'); this.toast('RUN!', true); });
+      }
       if (this.mx) {
         const M = this.mx, cpb = this.spawnPoint.beat;
         M.hold = cpb; M.clock = cpb - 4; M.beat = cpb - 4; M.count = null;
@@ -529,6 +572,7 @@ export class PlayScene extends Phaser.Scene {
     const p = this.player, S = this.state, G = this.E.goal;
     G.reached = true; S.done = true;
     p.won = true;
+    if (this.chase) { this.chase.doneT = this.t; sound.sfx('roar', { pitch: -5 }); }
     sound.stopMusic({ fadeOut: 0.6 });
     sound.sfx('win');
     this.fx.checkpoint(G.x, G.y - 150);

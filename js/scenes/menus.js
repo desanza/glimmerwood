@@ -24,11 +24,11 @@ export class TitleScene extends Phaser.Scene {
     this.px = skyScene(this);
     this.island = bimg(this, 900, 470, 'island').setDepth(20);
     this.hero = new HeroSprite(this, 'heroTitle', 30, 1.6);
-    this.logo = bimg(this, VIEW_W / 2 - 150, 175, 'logo').setDepth(50);
+    this.logo = bimg(this, VIEW_W / 2 - 150, 175, 'logo').setDepth(950);
     this.logo.setScale(this.logo.baseScale * 0.82);
     const prompt = view.isTouch ? 'Tap to play' : 'Press SPACE to play';
-    this.prompt = txt(this, VIEW_W / 2 - 150, 520, prompt, 40, '#ffffff').setDepth(50);
-    this.credit = txt(this, 24, VIEW_H - 22, 'Made with Claude · art & music generated in code', 18, '#ffffff', { ox: 0, thick: 4 }).setDepth(50).setAlpha(0.85);
+    this.prompt = txt(this, VIEW_W / 2 - 150, 520, prompt, 40, '#ffffff').setDepth(950);
+    this.credit = txt(this, 24, VIEW_H - 22, 'Made with Claude · art & music generated in code', 18, '#ffffff', { ox: 0, thick: 4 }).setDepth(950).setAlpha(0.85);
     this.started = false;
     this.input.on('pointerdown', () => this.go());
     sound.playMusic('title');
@@ -73,13 +73,13 @@ export class SelectScene extends Phaser.Scene {
     this.t = 0;
     this.px = skyScene(this);
     const save = loadSave();
-    txt(this, VIEW_W / 2, 80, 'Choose a level', 56, '#ffe36a').setDepth(50);
+    txt(this, VIEW_W / 2, 80, 'Choose a level', 56, '#ffe36a').setDepth(950);
     const n = LEVEL_ORDER.length;
     const cards = [];
     LEVEL_ORDER.forEach((id, i) => {
       const L = LEVELS[id], info = CARD_INFO[id] || { blurb: '', color: 0xffffff };
       const x = VIEW_W / 2 + (i - (n - 1) / 2) * 380, y = 360;
-      const c = this.add.container(x, y).setDepth(40);
+      const c = this.add.container(x, y).setDepth(940);
       const g = this.add.graphics();
       const draw = (hot) => {
         g.clear();
@@ -93,7 +93,8 @@ export class SelectScene extends Phaser.Scene {
       const name = txt(this, 0, 18, L.name, 38, '#2a1630', { stroke: '#ffffff', thick: 0 });
       const blurb = txt(this, 0, 82, info.blurb, 20, '#5a3a5a', { font: 'Fredoka', thick: 0, extra: { fontStyle: '600' } });
       const s = save[id];
-      const best = s ? `★ ${s.acorns}/${s.total}   🫙 ${s.jars}/${s.jarsTotal}   ${fmtTime(s.time)}` : 'Not played yet';
+      const medal = s ? ['', 'Bronze', 'Silver', 'Gold'][s.medal || 1] : '';
+      const best = s ? `${medal} · ${s.acorns}/${s.total} acorns · ${fmtTime(s.time)}` : 'Not played yet';
       const bestTxt = txt(this, 0, 150, best, 19, s ? '#2a7a3a' : '#9a7a9a', { font: 'Fredoka', thick: 0, extra: { fontStyle: '700' } });
       c.add([g, num, name, blurb, bestTxt]);
       c.setSize(340, 390).setInteractive({ useHandCursor: true });
@@ -105,8 +106,8 @@ export class SelectScene extends Phaser.Scene {
     });
     this.menu = new Menu(cards, true);
     const hint = view.isTouch ? 'Tap a level to play' : '← →  choose     SPACE  play     X punch · SHIFT sprint';
-    txt(this, VIEW_W / 2, VIEW_H - 50, hint, 24, '#ffffff', { thick: 5 }).setDepth(50);
-    const back = button(this, 90, 60, 120, 50, 'Back', () => this.scene.start('Title'), 0xff9ac2).setDepth(60);
+    txt(this, VIEW_W / 2, VIEW_H - 50, hint, 24, '#ffffff', { thick: 5 }).setDepth(950);
+    const back = button(this, 90, 60, 120, 50, 'Back', () => this.scene.start('Title'), 0xff9ac2).setDepth(960);
     this.back = back;
     this.leaving = false;
     if (sound.currentMusic() !== 'title') sound.playMusic('title');
@@ -139,11 +140,11 @@ export class ResultsScene extends Phaser.Scene {
     r.medal = pct >= 0.9 && r.jars >= r.jarsTotal ? 3 : pct >= 0.6 ? 2 : 1;
     storeResult(r.level, r);
 
-    const g = this.add.graphics().setDepth(30);
+    const g = this.add.graphics().setDepth(930);
     g.fillStyle(0x2a1630, 1); g.fillRoundedRect(VIEW_W / 2 - 330, 120, 660, 500, 40);
     g.fillStyle(0xfff3d6, 1); g.fillRoundedRect(VIEW_W / 2 - 320, 128, 640, 484, 34);
-    txt(this, VIEW_W / 2, 110, 'Level complete!', 64, '#ffe36a').setDepth(40);
-    this.hero = new HeroSprite(this, 'heroWin', 41, 1.4);
+    txt(this, VIEW_W / 2, 110, 'Level complete!', 64, '#ffe36a').setDepth(950);
+    this.hero = new HeroSprite(this, 'heroWin', 941, 1.4);
 
     const rows = [
       ['icon_acorn', `${r.acorns} / ${r.total}`, 'acorns'],
@@ -152,16 +153,16 @@ export class ResultsScene extends Phaser.Scene {
     ];
     rows.forEach(([icon, val, label], i) => {
       const y = 250 + i * 78;
-      if (icon) { const im = bimg(this, VIEW_W / 2 - 40, y, icon).setDepth(40); im.setScale(im.baseScale * 1.5); }
-      else txt(this, VIEW_W / 2 - 40, y, '⏱', 34, '#2a1630', { thick: 0 }).setDepth(40);
-      const v = txt(this, VIEW_W / 2 + 4, y, val, 44, '#2a1630', { ox: 0, stroke: '#ffffff', thick: 0 }).setDepth(40).setAlpha(0);
-      txt(this, VIEW_W / 2 + 4, y + 30, label, 18, '#8a6a8a', { ox: 0, font: 'Fredoka', thick: 0, extra: { fontStyle: '700' } }).setDepth(40);
+      if (icon) { const im = bimg(this, VIEW_W / 2 - 40, y, icon).setDepth(940); im.setScale(im.baseScale * 1.5); }
+      else txt(this, VIEW_W / 2 - 40, y, '◷', 40, '#2a1630', { thick: 0 }).setDepth(940);
+      const v = txt(this, VIEW_W / 2 + 4, y, val, 44, '#2a1630', { ox: 0, stroke: '#ffffff', thick: 0 }).setDepth(940).setAlpha(0);
+      txt(this, VIEW_W / 2 + 4, y + 30, label, 18, '#8a6a8a', { ox: 0, font: 'Fredoka', thick: 0, extra: { fontStyle: '700' } }).setDepth(940);
       this.tweens.add({ targets: v, alpha: 1, x: { from: VIEW_W / 2 + 40, to: VIEW_W / 2 + 4 }, delay: 300 + i * 280, duration: 300, onStart: () => sound.sfx('pop') });
     });
 
     const medalName = ['', 'Bronze', 'Silver', 'Gold'][r.medal];
     const medalCol = ['', '#e0965a', '#dfe7f2', '#ffd84a'][r.medal];
-    const m = txt(this, VIEW_W / 2 + 160, 470, `${medalName}!`, 46, medalCol).setDepth(42).setAlpha(0).setRotation(-0.12);
+    const m = txt(this, VIEW_W / 2 + 160, 470, `${medalName}!`, 46, medalCol).setDepth(942).setAlpha(0).setRotation(-0.12);
     this.tweens.add({ targets: m, alpha: 1, scale: { from: 2.2, to: 1 }, delay: 1250, duration: 380, ease: 'Back.easeOut', onStart: () => sound.sfx('medal') });
 
     const idx = LEVEL_ORDER.indexOf(r.level);
@@ -170,7 +171,7 @@ export class ResultsScene extends Phaser.Scene {
     if (next) btns.push(button(this, 0, 0, 220, 58, 'Next level', () => this.go('Play', { level: next })));
     btns.push(button(this, 0, 0, 220, 58, 'Play again', () => this.go('Play', { level: r.level }), 0x8fe36a));
     btns.push(button(this, 0, 0, 220, 58, 'Levels', () => this.go('Select'), 0xff9ac2));
-    btns.forEach((b, i) => { b.setPosition(VIEW_W / 2 + (i - (btns.length - 1) / 2) * 236, 560).setDepth(45); });
+    btns.forEach((b, i) => { b.setPosition(VIEW_W / 2 + (i - (btns.length - 1) / 2) * 236, 560).setDepth(945); });
     this.menu = new Menu(btns, true);
     this.leaving = false;
     sound.playMusic('title');
