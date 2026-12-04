@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Glimmerwood – audio test</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; background: #14241a; color: #e8f5e0; margin: 18px; }
+  h1 { font-size: 20px; margin: 0 0 8px; } h2 { font-size: 15px; margin: 18px 0 6px; color: #ffc46b; }
+  button { margin: 3px; padding: 6px 10px; border-radius: 6px; border: 1px solid #4f8a5e; background: #22402c; color: #fff; cursor: pointer; font: inherit; }
+  button:hover { background: #2f5a3d; } button.on { background: #b8642a; border-color: #ffb067; }
+  input, select { background: #0e1a12; color: #fff; border: 1px solid #4f8a5e; border-radius: 4px; padding: 3px 5px; font: inherit; }
+  input[type=number] { width: 70px; }
+  .row { margin: 6px 0; }
+  #readout { font: 18px ui-monospace, monospace; padding: 8px 12px; background: #0b140e; border-radius: 8px; display: inline-block; }
+  #pulse { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: #333; vertical-align: -2px; margin-right: 8px; transition: background .08s; }
+  #pulse.hit { background: #ffd35a; } #pulse.down { background: #ff7a3a; }
+  .muted { opacity: .7; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>Glimmerwood audio test</h1>
+<div class="row muted">Click anywhere first to unlock audio. Imports <code>../js/audio/audio.js</code>; <code>window.audio</code> is the module for console use.</div>
+<div class="row">Status: <b id="status">locked</b></div>
+<div class="row"><span id="readout"><span id="pulse"></span><span id="beat">no music</span></span></div>
+
+<h2>Music</h2>
+<div class="row" id="songs"></div>
+<div class="row">
+  fromBeat <input id="fromBeat" type="number" value="0" step="1" min="0">
+  fadeIn <input id="fadeIn" type="number" value="0.3" step="0.1" min="0">
+  <button id="stop">Stop music</button>
+  <button id="duck">Duck (0.6, 1 s)</button>
+  <label><input type="checkbox" id="mute"> Mute</label>
+</div>
+<div class="row">Jump to section: <span id="sections" class="muted">(start a song)</span></div>
+<div class="row">
+  Master <input type="range" id="vMaster" min="0" max="1" step="0.01" value="1">
+  Music <input type="range" id="vMusic" min="0" max="1" step="0.01" value="0.55">
+  SFX <input type="range" id="vSfx" min="0" max="1" step="0.01" value="0.85">
+</div>
+
+<h2>Sound effects</h2>
+<div class="row">
+  vol <input id="oVol" type="number" value="1" step="0.1" min="0">
+  pan <input id="oPan" type="number" value="0" step="0.25" min="-1" max="1">
+  pitch <input id="oPitch" type="number" value="0" step="1">
+  quantize <select id="oQ"><option value="0">0 (now)</option><option value="8">8ths</option><option value="16">16ths</option></select>
+</div>
+<div class="row" id="sfx"></div>
+<div class="row">Glimmer chain step: <b id="gstep">0</b> <button id="glim">glimmer (step++)</button> <button id="greset">reset step</button></div>
+
+<h2>Loops</h2>
+<div class="row" id="loops"></div>
+<div class="row">loop vol <input id="lVol" type="range" min="0" max="1.5" step="0.05" value="1"></div>
+
+<script type="module">
+import { audio } from '../js/audio/audio.js';
+window.audio = audio;
+
+const SFX = ['jump', 'land', 'step', 'skid', 'walljump', 'glide_open', 'punch', 'hit', 'stomp', 'pop', 'glimmer', 'glimmer_big',
+  'jar_break', 'free', 'bounce', 'checkpoint', 'heart', 'hurt', 'death', 'respawn', 'crumble', 'roar', 'crash', 'whoosh', 'splash',
+  'ui_move', 'ui_select', 'ui_back', 'pause', 'win', 'medal'];
+const SONGS = ['title', 'forest', 'chase', 'groove', 'boss'];
+const LOOPS = ['wallslide', 'glide', 'rumble'];
+const $ = (id) => document.getElementById(id);
+const btn = (parent, label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; $(parent).appendChild(b); return b; };
+
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, () => audio.unlock(), { capture: true });
+
+let gstep = 0;
+const opts = () => ({ vol: +$('oVol').value, pan: +$('oPan').value, pitch: +$('oPitch').value, quantize: +$('oQ').value });
+for (const name of SFX) btn('sfx', name, () => audio.sfx(name, { ...opts(), step: name === 'glimmer' ? gstep : 0 }));
+$('glim').onclick = () => { audio.sfx('glimmer', { ...opts(), step: gstep }); gstep++; $('gstep').textContent = gstep; };
+$('greset').onclick = () => { gstep = 0; $('gstep').textContent = 0; };
+
+for (const id of SONGS) {
+  const i = audio.musicInfo(id);
+  btn('songs', `${id} (${i.bpm} bpm, ${i.bars} bars${i.loop ? ', loop' : ''})`, () => audio.playMusic(id, { fromBeat: +$('fromBeat').value || 0, fadeIn: +$('fadeIn').value }));
+}
+$('stop').onclick = () => audio.stopMusic();
+$('duck').onclick = () => audio.duck(0.6, 1);
+$('mute').onchange = (e) => audio.setMuted(e.target.checked);
+const vols = () => audio.setVolume({ master: +$('vMaster').value, music: +$('vMusic').value, sfx: +$('vSfx').value });
+for (const id of ['vMaster', 'vMusic', 'vSfx']) $(id).oninput = vols;
+
+const loopOn = {};
+for (const name of LOOPS) {
+  const b = btn('loops', name, () => { loopOn[name] = !loopOn[name]; b.classList.toggle('on', loopOn[name]); audio.loop(name, loopOn[name], { vol: +$('lVol').value }); });
+}
+$('lVol').oninput = () => { for (const n of LOOPS) if (loopOn[n]) audio.loop(n, true, { vol: +$('lVol').value }); };
+
+function sectionAt(info, beat) {
+  const bar = Math.floor(beat / info.beatsPerBar);
+  for (const s of info.sections) if (bar >= s.startBar && bar < s.startBar + s.bars) return s.name;
+  return info.loop ? '?' : 'end';
+}
+let shownSong = null, lastBeat = -1;
+function frame() {
+  $('status').textContent = audio.ready ? 'running' : 'locked (click to unlock)';
+  const id = audio.currentMusic(), beat = audio.musicBeat();
+  if (id !== shownSong) {
+    shownSong = id; $('sections').innerHTML = '';
+    if (id) for (const s of audio.musicInfo(id).sections) btn('sections', `${s.name} (bar ${s.startBar})`, () => audio.playMusic(id, { fromBeat: s.startBar * 4, fadeIn: 0 }));
+  }
+  if (id && beat >= 0) {
+    const info = audio.musicInfo(id), bar = Math.floor(beat / 4), b = Math.floor(beat % 4) + 1;
+    $('beat').textContent = `${id}  beat ${beat.toFixed(2)}  bar ${bar}  beat-in-bar ${b}  section ${sectionAt(info, beat)}`;
+    const whole = Math.floor(beat);
+    if (whole !== lastBeat) { lastBeat = whole; const p = $('pulse'); p.className = whole % 4 === 0 ? 'down' : 'hit'; setTimeout(() => { p.className = ''; }, 90); }
+  } else $('beat').textContent = id ? `${id} (waiting for unlock)` : 'no music';
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>

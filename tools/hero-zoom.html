@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Zip zoom</title>
+<style>body{margin:0;background:#6ab8e8}canvas{display:block}</style></head>
+<body><canvas id="c" width="1280" height="720"></canvas>
+<script type="module">
+import { drawHero } from '../js/art/hero.js';
+const c = document.getElementById('c'), g = c.getContext('2d');
+const bg = g.createLinearGradient(0, 0, 0, 720); bg.addColorStop(0, '#5fb0ea'); bg.addColorStop(1, '#bfe8ff');
+g.fillStyle = bg; g.fillRect(0, 0, 1280, 720);
+const tail = (k) => { const p = []; for (let i = 0; i < 9; i++) { const t = i / 8; p.push({ x: -10 - t * 26 * k.back - Math.sin(t * 2.2) * 8, y: -14 - t * 40 * k.up + Math.sin(t * 3.2) * 6 }); } return p; };
+const base = { facing: 1, state: 'idle', time: 0.3, runPhase: 0, squash: 1, lean: 0, bob: 0, blink: 0, expr: 'smile', punch: -1, speedK: 1, tail: tail({ back: 0.6, up: 1 }) };
+const poses = [
+  { ...base },
+  { ...base, state: 'run', runPhase: 0.6, lean: 0.12, bob: -2, tail: tail({ back: 1.4, up: 0.5 }) },
+  { ...base, state: 'glide', glide: 1, tail: tail({ back: 1.6, up: 0.2 }) },
+  { ...base, state: 'jump', squash: 1.12, expr: 'open', tail: tail({ back: 0.9, up: 0.2 }) },
+];
+poses.forEach((p, i) => {
+  g.save(); g.translate(170 + i * 310, 560); g.scale(4, 4);
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  drawHero(g, p); g.restore();
+});
+</script></body></html>

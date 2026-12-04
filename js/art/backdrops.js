@@ -1,0 +1,392 @@
+// Parallax backdrop layers per theme, baked as tileable panels.
+// Each layer: { key, p (x parallax), py (y parallax), y (panel top in screen space at base camera), w, h, depth, add?, alpha? }
+import { bake, addTex } from '../engine/view.js';
+import { RNG, TAU, rgba, mixHex } from '../engine/util.js';
+import * as P from './paint.js';
+
+const W = 1600;
+
+function sky(stops, sun, clouds, stars) {
+  return bake(1280, 720, (g) => {
+    const gr = g.createLinearGradient(0, 0, 0, 720);
+    stops.forEach(([t, c]) => gr.addColorStop(t, c));
+    g.fillStyle = gr; g.fillRect(0, 0, 1280, 720);
+    if (stars) {
+      const R = new RNG(99);
+      for (let i = 0; i < 160; i++) {
+        const x = R.range(0, 1280), y = R.range(0, 470), r = R.range(0.6, 1.9);
+        g.fillStyle = rgba('#ffffff', R.range(0.3, 0.95));
+        g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+      }
+    }
+    if (sun) {
+      const sg = g.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, sun.r);
+      sg.addColorStop(0, rgba(sun.c, 1)); sg.addColorStop(0.12, rgba(sun.c, 0.85)); sg.addColorStop(0.4, rgba(sun.c, 0.25)); sg.addColorStop(1, rgba(sun.c, 0));
+      g.fillStyle = sg; g.fillRect(0, 0, 1280, 720);
+      if (sun.disc) { g.fillStyle = rgba(sun.disc, 1); g.beginPath(); g.arc(sun.x, sun.y, sun.discR || 46, 0, TAU); g.fill(); }
+    }
+    if (clouds) {
+      const R = new RNG(7);
+      for (let i = 0; i < clouds.n; i++) {
+        const x = R.range(0, 1280), y = R.range(40, 300), s = R.range(60, 160);
+        for (let j = 0; j < 6; j++) P.softEllipse(g, x + R.range(-s, s), y + R.range(-s * 0.2, s * 0.2), s * R.range(0.5, 0.9), s * 0.3, clouds.c, clouds.a);
+      }
+    }
+  }, 0.5);
+}
+
+// Backdrops are baked once per theme and kept under theme-specific texture keys.
+const built = {};
+export function makeBackdrop(scene, theme) {
+  const t = theme || 'forest';
+  const have = built[t];
+  if (have && have.layers.every((L) => scene.textures.exists(L.key))) return have;
+  const bd = buildBackdrop(scene, t);
+  for (const L of bd.layers) {
+    const nk = `${L.key}@${t}`;
+    const src = scene.textures.get(L.key).getSourceImage();
+    addTex(scene, nk, src);
+    scene.textures.remove(L.key);
+    L.key = nk;
+  }
+  built[t] = bd;
+  return bd;
+}
+
+function buildBackdrop(scene, theme) {
+  if (theme === 'sky') return skyBackdrop(scene);
+  if (theme === 'ruins') return ruinsBackdrop(scene);
+  if (theme === 'festival') return festivalBackdrop(scene);
+  return forestBackdrop(scene);
+}
+
+function forestBackdrop(scene) {
+  const L = [];
+  addTex(scene, 'bg_sky', sky([[0, '#5fc2dc'], [0.5, '#b6ecdc'], [0.82, '#f4f6cf'], [1, '#fff0c0']], { x: 960, y: 90, r: 620, c: '#fffbe6' }, { n: 7, c: '#ffffff', a: 0.22 }));
+  L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+
+  addTex(scene, 'bg_far', bake(W, 620, (g) => {
+    const hills = P.ridge(W, 300, 70, 11, [1, 2, 3, 5]);
+    const gr = g.createLinearGradient(0, 200, 0, 620); gr.addColorStop(0, '#c4eedb'); gr.addColorStop(1, '#a6dcc6');
+    P.fillRidge(g, hills, 620, gr);
+    const R = new RNG(5);
+    for (let x = -60; x < W + 60; x += 46) P.wrap(W, x, 60, (xx) => P.blobCluster(g, xx, 455 + R.range(-30, 25), R.range(40, 70), '#97d2b9', '#acdcc6', Math.floor(xx * 7) + 3, 7));
+    g.fillStyle = '#97d2b9'; g.fillRect(0, 470, W, 160);
+    const fog = g.createLinearGradient(0, 380, 0, 620); fog.addColorStop(0, rgba('#effff4', 0)); fog.addColorStop(1, rgba('#effff4', 0.75));
+    g.fillStyle = fog; g.fillRect(0, 380, W, 240);
+  }, 0.6));
+  L.push({ key: 'bg_far', p: 0.07, py: 0.04, y: 110, w: W, h: 620, depth: -90 });
+
+  addTex(scene, 'bg_tall', bake(W, 980, (g) => {
+    const R = new RNG(21);
+    for (let i = 0; i < 6; i++) {
+      const x = 120 + i * 270 + R.range(-50, 50), w = R.range(34, 62);
+      P.wrap(W, x, 220, (xx) => {
+        P.trunk(g, xx, 980, 1040, w, '#8cc8b2', '#6aa892', i * 13 + 1, { taper: 0.75, lean: R.range(-0.04, 0.04) });
+      });
+    }
+    for (let x = 0; x < W + 100; x += 120) P.wrap(W, x, 200, (xx) => P.blobCluster(g, xx, R.range(10, 90), R.range(110, 170), '#93cfb7', '#aedfc9', Math.floor(xx) + 77, 8));
+    const fog = g.createLinearGradient(0, 560, 0, 980); fog.addColorStop(0, rgba('#e9fff1', 0)); fog.addColorStop(1, rgba('#e9fff1', 0.85));
+    g.fillStyle = fog; g.fillRect(0, 560, W, 420);
+  }, 0.7));
+  L.push({ key: 'bg_tall', p: 0.2, py: 0.1, y: -200, w: W, h: 980, depth: -80 });
+
+  // light rays (additive, gently swaying)
+  addTex(scene, 'bg_ray', bake(260, 900, (g) => P.lightRay(g, 260, 900, '#fff4c8'), 0.5));
+  L.push({ key: 'bg_ray', ray: true, p: 0.12, items: [{ x: 300, r: 0.32, a: 0.5 }, { x: 640, r: 0.36, a: 0.38 }, { x: 1020, r: 0.3, a: 0.45 }, { x: 1450, r: 0.38, a: 0.35 }], y: -120, depth: -75 });
+
+  addTex(scene, 'bg_mid', bake(W, 900, (g) => {
+    const R = new RNG(33);
+    // ruins silhouettes
+    P.pillar(g, 380, 900, 420, 64, '#78ab9c', '#8fc2b2', '#5f9384', 3);
+    P.pillar(g, 520, 900, 300, 60, '#78ab9c', '#8fc2b2', '#5f9384', 4);
+    g.fillStyle = '#78ab9c'; g.fillRect(340, 470, 230, 34);
+    P.pillar(g, 1220, 900, 360, 56, '#78ab9c', '#8fc2b2', '#5f9384', 6);
+    for (let i = 0; i < 7; i++) {
+      const x = 90 + i * 230 + R.range(-40, 40), w = R.range(22, 36);
+      P.wrap(W, x, 200, (xx) => P.trunk(g, xx, 900, 1000, w, '#4f9a84', '#2f6e5c', 50 + i, { taper: 0.7 }));
+    }
+    for (let x = 0; x < W + 100; x += 95) P.wrap(W, x, 160, (xx) => P.blobCluster(g, xx, R.range(-10, 70), R.range(90, 140), '#4c9c80', '#66b394', Math.floor(xx) + 5, 9));
+    for (let i = 0; i < 16; i++) { const vx = R.range(0, W); P.wrap(W, vx, 20, (xx) => P.vine(g, xx, R.range(20, 90), R.range(140, 320), '#3a8a6c', '#4fa682', Math.floor(xx))); }
+    // bushes at the bottom
+    for (let x = 0; x < W + 80; x += 70) P.wrap(W, x, 120, (xx) => P.blobCluster(g, xx, 840 + R.range(-20, 20), R.range(60, 90), '#4a9878', '#5dab88', Math.floor(xx) + 91, 7));
+    g.fillStyle = '#4a9878'; g.fillRect(0, 860, W, 40);
+    const fog = g.createLinearGradient(0, 600, 0, 900); fog.addColorStop(0, rgba('#e6fff0', 0)); fog.addColorStop(1, rgba('#e6fff0', 0.55));
+    g.fillStyle = fog; g.fillRect(0, 600, W, 300);
+  }, 0.85));
+  L.push({ key: 'bg_mid', p: 0.4, py: 0.2, y: -150, w: W, h: 900, depth: -70 });
+
+  addTex(scene, 'bg_near', bake(W, 520, (g) => {
+    const R = new RNG(44);
+    for (let i = 0; i < 5; i++) { const x = R.range(0, W); P.wrap(W, x, 120, (xx) => P.trunk(g, xx, 520, 620, R.range(26, 40), '#2c6a54', '#1b4a3b', 70 + i, { taper: 0.85 })); }
+    for (let x = 0; x < W + 80; x += 60) P.wrap(W, x, 110, (xx) => P.blobCluster(g, xx, 400 + R.range(-30, 30), R.range(55, 85), '#2f7a5a', '#3f9270', Math.floor(xx) + 17, 8));
+    for (let i = 0; i < 14; i++) { const x = R.range(0, W); P.wrap(W, x, 60, (xx) => P.fern(g, xx, 470, R.range(60, 100), '#2b7553', 300 + i, '#1f5a40')); }
+    const mc = [['#ff7a4a', '#c43d22'], ['#ff6ab0', '#b0306f'], ['#ffb03c', '#c86a1c']];
+    for (let i = 0; i < 6; i++) {
+      const x = R.range(0, W), c = mc[i % 3];
+      P.wrap(W, x, 60, (xx) => { P.mushroom(g, xx, 470, R.range(22, 34), c[0], c[1], true, i); P.mushroom(g, xx + 26, 470, R.range(12, 18), c[0], c[1], true, i + 9); });
+    }
+    g.fillStyle = '#245c47'; g.fillRect(0, 460, W, 60);
+  }, 1));
+  L.push({ key: 'bg_near', p: 0.66, py: 0.45, y: 300, w: W, h: 520, depth: -60, alpha: 1 });
+
+  addTex(scene, 'bg_fg', bake(2400, 760, (g) => {
+    const R = new RNG(55);
+    const dark = '#0c241f', rim = '#1d4a3c';
+    for (const cx of [260, 1250, 1950]) {
+      for (let i = 0; i < 9; i++) P.leafShape(g, cx + R.range(-60, 60), 760 + R.range(-10, 20), R.range(120, 210), R.range(26, 44), -Math.PI / 2 + R.range(-1.1, 1.1), i % 3 ? dark : rim);
+    }
+    for (const cx of [700, 1600]) {
+      g.strokeStyle = dark; g.lineWidth = 22;
+      g.beginPath(); g.moveTo(cx - 300, -10); g.quadraticCurveTo(cx, 90, cx + 320, -20); g.stroke();
+      for (let i = 0; i < 12; i++) P.leafShape(g, cx + R.range(-260, 260), R.range(10, 80), R.range(50, 100), R.range(14, 24), Math.PI / 2 + R.range(-0.9, 0.9), i % 2 ? dark : rim);
+      for (let i = 0; i < 3; i++) P.vine(g, cx + R.range(-200, 200), 40, R.range(80, 180), dark, rim, i + cx);
+    }
+  }, 0.6));
+  L.push({ key: 'bg_fg', p: 1.32, py: 1.15, y: -20, w: 2400, h: 760, depth: 900, alpha: 0.96 });
+
+  return { layers: L, motes: { color: 'glowGold', n: 40 }, leaves: ['leafGreen', 'leafOrange'], tint: 0xffffff };
+}
+
+function ruinsBackdrop(scene) {
+  const L = [];
+  addTex(scene, 'bg_sky', sky([[0, '#3b2a6b'], [0.35, '#a04a7a'], [0.62, '#ff8a5c'], [0.85, '#ffc46b'], [1, '#ffe3a0']], { x: 640, y: 560, r: 700, c: '#fff1c0', disc: '#fff6da', discR: 70 }, { n: 6, c: '#ffb08a', a: 0.25 }));
+  L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+  addTex(scene, 'bg_far', bake(W, 620, (g) => {
+    const hills = P.ridge(W, 330, 90, 3, [1, 2, 4, 7]);
+    const gr = g.createLinearGradient(0, 220, 0, 620); gr.addColorStop(0, '#c86a7a'); gr.addColorStop(1, '#8a4a6a');
+    P.fillRidge(g, hills, 620, gr);
+    const R = new RNG(8);
+    for (let i = 0; i < 9; i++) { const x = R.range(0, W); P.wrap(W, x, 60, (xx) => P.pillar(g, xx, 520, R.range(60, 160), R.range(20, 34), '#a8566e', '#c46a80', '#8a4660', i)); }
+    const fog = g.createLinearGradient(0, 380, 0, 620); fog.addColorStop(0, rgba('#ffd0a0', 0)); fog.addColorStop(1, rgba('#ffd0a0', 0.55));
+    g.fillStyle = fog; g.fillRect(0, 380, W, 240);
+  }, 0.6));
+  L.push({ key: 'bg_far', p: 0.08, py: 0.04, y: 130, w: W, h: 620, depth: -90 });
+  addTex(scene, 'bg_mid', bake(W, 900, (g) => {
+    const R = new RNG(12);
+    for (let i = 0; i < 6; i++) {
+      const x = 120 + i * 270 + R.range(-40, 40);
+      P.wrap(W, x, 120, (xx) => P.pillar(g, xx, 900, R.range(300, 560), R.range(50, 80), '#6a3550', '#874766', '#4f2440', 20 + i));
+    }
+    g.fillStyle = '#6a3550';
+    g.beginPath(); g.moveTo(560, 900); g.lineTo(560, 520); g.quadraticCurveTo(700, 380, 840, 520); g.lineTo(840, 900); g.lineTo(800, 900); g.lineTo(800, 540); g.quadraticCurveTo(700, 440, 600, 540); g.lineTo(600, 900); g.closePath(); g.fill();
+    for (let i = 0; i < 10; i++) { const vx = R.range(0, W); P.wrap(W, vx, 20, (xx) => P.vine(g, xx, R.range(300, 500), R.range(100, 220), '#4a2a3a', '#7a8a3a', Math.floor(xx))); }
+    const fog = g.createLinearGradient(0, 620, 0, 900); fog.addColorStop(0, rgba('#ffb88a', 0)); fog.addColorStop(1, rgba('#ffb88a', 0.5));
+    g.fillStyle = fog; g.fillRect(0, 620, W, 280);
+  }, 0.8));
+  L.push({ key: 'bg_mid', p: 0.38, py: 0.2, y: -130, w: W, h: 900, depth: -70 });
+  addTex(scene, 'bg_ray', bake(260, 900, (g) => P.lightRay(g, 260, 900, '#ffd8a0'), 0.5));
+  L.push({ key: 'bg_ray', ray: true, p: 0.12, items: [{ x: 420, r: -0.35, a: 0.4 }, { x: 900, r: -0.3, a: 0.35 }], y: -60, depth: -75 });
+  addTex(scene, 'bg_fg', bake(2400, 760, (g) => {
+    const R = new RNG(77);
+    for (const cx of [300, 1400]) for (let i = 0; i < 8; i++) P.leafShape(g, cx + R.range(-60, 60), 770, R.range(110, 190), R.range(24, 40), -Math.PI / 2 + R.range(-1, 1), i % 2 ? '#2a1020' : '#3d1a2c');
+    P.pillar(g, 2000, 800, 760, 90, '#2a1020', '#3d1a2c', '#1a0814', 9, true);
+  }, 0.6));
+  L.push({ key: 'bg_fg', p: 1.3, py: 1.1, y: -20, w: 2400, h: 760, depth: 900, alpha: 0.96 });
+  return { layers: L, motes: { color: 'glowOrange', n: 36 }, leaves: ['leafOrange'], tint: 0xffffff };
+}
+
+function festivalBackdrop(scene) {
+  const L = [];
+  addTex(scene, 'bg_sky', sky([[0, '#0b0a2a'], [0.45, '#2a1b5e'], [0.8, '#5b2f86'], [1, '#a04a9a']], { x: 1000, y: 150, r: 300, c: '#d9e6ff', disc: '#f4f7ff', discR: 54 }, null, true));
+  L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+  addTex(scene, 'bg_far', bake(W, 620, (g) => {
+    const hills = P.ridge(W, 360, 60, 41, [1, 2, 3, 6]);
+    P.fillRidge(g, hills, 620, '#2a1f5a');
+    const R = new RNG(4);
+    // distant pagoda-like towers with lit windows
+    for (let i = 0; i < 6; i++) {
+      const x = R.range(0, W), h = R.range(100, 220), w = R.range(40, 70);
+      P.wrap(W, x, 80, (xx) => {
+        g.fillStyle = '#231a4e'; g.fillRect(xx - w / 2, 420 - h, w, h + 200);
+        g.fillStyle = '#231a4e'; g.beginPath(); g.moveTo(xx - w * 0.9, 420 - h); g.lineTo(xx, 420 - h - w * 0.7); g.lineTo(xx + w * 0.9, 420 - h); g.fill();
+        for (let k = 0; k < 6; k++) { g.fillStyle = rgba('#ffd27a', R.range(0.4, 0.9)); g.fillRect(xx - w / 2 + 8 + (k % 2) * (w - 24), 430 - h + 20 + Math.floor(k / 2) * 34, 8, 12); }
+      });
+    }
+  }, 0.6));
+  L.push({ key: 'bg_far', p: 0.08, py: 0.04, y: 120, w: W, h: 620, depth: -90 });
+  addTex(scene, 'bg_mid', bake(W, 900, (g) => {
+    const R = new RNG(31);
+    for (let i = 0; i < 7; i++) { const x = 100 + i * 230 + R.range(-30, 30); P.wrap(W, x, 100, (xx) => P.trunk(g, xx, 900, 900, R.range(22, 34), '#1d2a5a', '#121a3a', 90 + i, { taper: 0.7 })); }
+    for (let x = 0; x < W + 100; x += 100) P.wrap(W, x, 160, (xx) => P.blobCluster(g, xx, R.range(0, 80), R.range(90, 140), '#1f3366', '#2a4478', Math.floor(xx) + 9, 8));
+    // strings of lanterns
+    for (let k = 0; k < 4; k++) {
+      const y0 = 180 + k * 60, x0 = k * 400;
+      g.strokeStyle = '#120f2a'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + 200, y0 + 90, x0 + 400, y0); g.stroke();
+      for (let j = 1; j < 8; j++) {
+        const t = j / 8, lx = x0 + t * 400, ly = y0 + 2 * (1 - t) * t * 90;
+        const col = ['#ff5a5a', '#ffd24a', '#ff8ad0', '#7ad8ff'][j % 4];
+        P.softEllipse(g, lx, ly + 10, 26, 26, col, 0.45);
+        g.fillStyle = col; g.beginPath(); g.ellipse(lx, ly + 10, 8, 10, 0, 0, TAU); g.fill();
+      }
+    }
+    const fog = g.createLinearGradient(0, 640, 0, 900); fog.addColorStop(0, rgba('#8a5aff', 0)); fog.addColorStop(1, rgba('#8a5aff', 0.35));
+    g.fillStyle = fog; g.fillRect(0, 640, W, 260);
+  }, 0.8));
+  L.push({ key: 'bg_mid', p: 0.4, py: 0.2, y: -150, w: W, h: 900, depth: -70 });
+  addTex(scene, 'bg_fg', bake(2400, 760, (g) => {
+    const R = new RNG(9);
+    for (const cx of [400, 1500]) for (let i = 0; i < 8; i++) P.leafShape(g, cx + R.range(-60, 60), 770, R.range(110, 190), R.range(24, 40), -Math.PI / 2 + R.range(-1, 1), i % 2 ? '#0a0820' : '#161238');
+  }, 0.6));
+  L.push({ key: 'bg_fg', p: 1.3, py: 1.1, y: -20, w: 2400, h: 760, depth: 900, alpha: 0.96 });
+  return { layers: L, motes: { color: 'glowPink', n: 44 }, leaves: ['petal'], tint: 0xffffff };
+}
+
+// ---------- Sky ruins: floating mossy castle islands, waterfalls, moon, airships ----------
+function castle(g, x, baseY, w, h, col, hi, dark, seed) {
+  const R = new RNG(seed);
+  // main block
+  g.fillStyle = col; g.fillRect(x - w / 2, baseY - h, w, h + 4);
+  // towers
+  const towers = R.int(2, 3);
+  for (let i = 0; i < towers; i++) {
+    const tx = x - w / 2 + (i + 0.5) * (w / towers) + R.range(-8, 8), tw = R.range(w * 0.18, w * 0.28), th = R.range(h * 0.35, h * 0.8);
+    g.fillStyle = col; g.fillRect(tx - tw / 2, baseY - h - th, tw, th + 2);
+    for (let k = 0; k < 3; k++) g.fillRect(tx - tw / 2 + k * (tw / 2.5), baseY - h - th - tw * 0.22, tw / 4, tw * 0.24);
+    g.fillStyle = dark; g.fillRect(tx - 2, baseY - h - th * 0.7, 4, 8);
+    g.fillStyle = hi; g.fillRect(tx - tw / 2, baseY - h - th, tw * 0.25, th);
+  }
+  for (let k = 0; k < Math.floor(w / 18); k++) { g.fillStyle = col; g.fillRect(x - w / 2 + k * 18, baseY - h - 8, 10, 9); }
+  g.fillStyle = hi; g.fillRect(x - w / 2, baseY - h, w * 0.18, h);
+}
+function island(g, x, y, w, col, under, moss, seed, waterfall) {
+  const R = new RNG(seed);
+  // rocky underside (inverted cone)
+  g.fillStyle = under;
+  g.beginPath(); g.moveTo(x - w / 2, y);
+  for (let i = 0; i <= 8; i++) { const t = i / 8; g.lineTo(x - w / 2 + t * w, y + Math.sin(t * Math.PI) * w * R.range(0.45, 0.7) + R.range(-6, 6)); }
+  g.closePath(); g.fill();
+  g.fillStyle = col; g.fillRect(x - w / 2, y - 10, w, 14);
+  g.fillStyle = moss;
+  for (let i = 0; i < Math.floor(w / 16); i++) { g.beginPath(); g.ellipse(x - w / 2 + 8 + i * 16, y - 10, 11, 6, 0, 0, TAU); g.fill(); }
+  if (waterfall) {
+    const wx = x + R.range(-w * 0.3, w * 0.3);
+    const gr = g.createLinearGradient(0, y, 0, y + 420);
+    gr.addColorStop(0, 'rgba(240,252,255,0.95)'); gr.addColorStop(1, 'rgba(240,252,255,0)');
+    g.fillStyle = gr; g.fillRect(wx - 7, y - 4, 14, 420);
+  }
+}
+
+function skyBackdrop(scene) {
+  const L = [];
+  addTex(scene, 'bg_sky', bake(1280, 720, (g) => {
+    const gr = g.createLinearGradient(0, 0, 0, 720);
+    gr.addColorStop(0, '#2f78d0'); gr.addColorStop(0.45, '#64aef0'); gr.addColorStop(0.8, '#a9d8ff'); gr.addColorStop(1, '#d8efff');
+    g.fillStyle = gr; g.fillRect(0, 0, 1280, 720);
+    const sg = g.createRadialGradient(120, 40, 0, 120, 40, 700);
+    sg.addColorStop(0, 'rgba(255,246,214,0.9)'); sg.addColorStop(0.3, 'rgba(255,240,200,0.35)'); sg.addColorStop(1, 'rgba(255,240,200,0)');
+    g.fillStyle = sg; g.fillRect(0, 0, 1280, 720);
+    // moon
+    const mx = 780, my = 150, mr = 112;
+    const mg = g.createRadialGradient(mx - 30, my - 30, 10, mx, my, mr);
+    mg.addColorStop(0, 'rgba(250,252,255,0.95)'); mg.addColorStop(0.7, 'rgba(214,226,250,0.85)'); mg.addColorStop(1, 'rgba(190,206,240,0.7)');
+    g.fillStyle = mg; g.beginPath(); g.arc(mx, my, mr, 0, TAU); g.fill();
+    const R = new RNG(12);
+    for (let i = 0; i < 9; i++) { const a = R.range(0, TAU), d = R.range(0, mr * 0.75), r = R.range(6, 22); g.fillStyle = 'rgba(160,176,214,0.35)'; g.beginPath(); g.arc(mx + Math.cos(a) * d, my + Math.sin(a) * d, r, 0, TAU); g.fill(); }
+    const halo = g.createRadialGradient(mx, my, mr, mx, my, mr * 1.6);
+    halo.addColorStop(0, 'rgba(235,242,255,0.35)'); halo.addColorStop(1, 'rgba(235,242,255,0)');
+    g.fillStyle = halo; g.beginPath(); g.arc(mx, my, mr * 1.6, 0, TAU); g.fill();
+    // soft clouds
+    for (let i = 0; i < 9; i++) {
+      const x = R.range(0, 1280), y = R.range(120, 420), s = R.range(70, 170);
+      for (let j = 0; j < 6; j++) P.softEllipse(g, x + R.range(-s, s), y + R.range(-s * 0.15, s * 0.15), s * R.range(0.5, 0.9), s * 0.32, j % 2 ? '#ffffff' : '#e6dcff', 0.5);
+    }
+  }, 0.5));
+  L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+
+  addTex(scene, 'bg_far', bake(W, 640, (g) => {
+    const R = new RNG(61);
+    const col = '#9ebfe6', hi = '#bcd6f2', dark = '#7f9fcc', under = '#8aaad8', moss = '#a8d0b8';
+    for (const [x, y, w, hh] of [[180, 330, 220, 120], [620, 280, 300, 170], [1100, 350, 200, 100], [1420, 300, 240, 140]]) {
+      P.wrap(W, x, w, (xx) => { island(g, xx, y, w * 1.2, col, under, moss, Math.floor(xx), true); castle(g, xx, y - 6, w * 0.7, hh, col, hi, dark, Math.floor(xx) + 3); });
+    }
+    // airships
+    for (const [x, y, s] of [[420, 170, 1], [1260, 120, 0.7]]) {
+      P.wrap(W, x, 80, (xx) => {
+        g.fillStyle = '#b48ad8'; g.beginPath(); g.ellipse(xx, y, 46 * s, 20 * s, 0, 0, TAU); g.fill();
+        g.fillStyle = '#c9a6ea'; g.beginPath(); g.ellipse(xx - 8 * s, y - 6 * s, 30 * s, 9 * s, 0, 0, TAU); g.fill();
+        g.fillStyle = '#9a6ac0'; g.beginPath(); g.moveTo(xx - 44 * s, y); g.lineTo(xx - 62 * s, y - 16 * s); g.lineTo(xx - 58 * s, y + 4 * s); g.closePath(); g.fill();
+        g.fillStyle = '#7a5a8a'; g.fillRect(xx - 16 * s, y + 20 * s, 32 * s, 10 * s);
+        g.strokeStyle = '#7a5a8a'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(xx - 14 * s, y + 18 * s); g.lineTo(xx - 10 * s, y + 21 * s); g.moveTo(xx + 14 * s, y + 18 * s); g.lineTo(xx + 10 * s, y + 21 * s); g.stroke();
+      });
+    }
+    // cloud sea
+    for (let x = 0; x < W + 80; x += 70) P.wrap(W, x, 110, (xx) => P.blobCluster(g, xx, 560 + R.range(-20, 20), R.range(60, 95), '#eaf4ff', '#ffffff', Math.floor(xx) + 7, 7));
+    g.fillStyle = '#eaf4ff'; g.fillRect(0, 590, W, 60);
+    const haze = g.createLinearGradient(0, 200, 0, 600); haze.addColorStop(0, rgba('#d6ecff', 0)); haze.addColorStop(1, rgba('#d6ecff', 0.45));
+    g.fillStyle = haze; g.fillRect(0, 200, W, 400);
+  }, 0.6));
+  L.push({ key: 'bg_far', p: 0.06, py: 0.03, y: 60, w: W, h: 640, depth: -90 });
+
+  addTex(scene, 'bg_ray', bake(260, 900, (g) => P.lightRay(g, 260, 900, '#fff6d8'), 0.5));
+  L.push({ key: 'bg_ray', ray: true, p: 0.1, items: [{ x: 180, r: -0.45, a: 0.35 }, { x: 520, r: -0.42, a: 0.28 }, { x: 900, r: -0.48, a: 0.22 }], y: -160, depth: -85 });
+
+  addTex(scene, 'bg_mid', bake(W, 940, (g) => {
+    const R = new RNG(71);
+    const col = '#7f97b5', hi = '#a3b8d0', dark = '#61789a', moss = '#7fb06a', mossHi = '#9ccf7a';
+    // tall ruined towers rising from the clouds
+    const towers = [[150, 520, 120], [520, 380, 150], [900, 600, 110], [1300, 450, 140]];
+    for (const [x, h, w] of towers) {
+      P.wrap(W, x, w, (xx) => {
+        g.fillStyle = col; g.fillRect(xx - w / 2, 940 - h - 300, w, h + 300);
+        for (let k = 0; k < 4; k++) g.fillRect(xx - w / 2 + k * (w / 3.4), 940 - h - 330, w / 6, 32);
+        g.fillStyle = hi; g.fillRect(xx - w / 2, 940 - h - 300, w * 0.2, h + 300);
+        g.fillStyle = dark; g.fillRect(xx + w / 2 - w * 0.18, 940 - h - 300, w * 0.18, h + 300);
+        // block lines
+        g.strokeStyle = rgba(dark, 0.6); g.lineWidth = 2;
+        for (let y = 940 - h - 300 + 40; y < 940; y += 40) { g.beginPath(); g.moveTo(xx - w / 2, y); g.lineTo(xx + w / 2, y); g.stroke(); }
+        // arched window
+        g.fillStyle = '#4c5f80'; g.beginPath(); g.moveTo(xx - 14, 940 - h - 160); g.lineTo(xx - 14, 940 - h - 200); g.quadraticCurveTo(xx, 940 - h - 222, xx + 14, 940 - h - 200); g.lineTo(xx + 14, 940 - h - 160); g.fill();
+        // moss caps + drapes
+        for (let k = 0; k < 6; k++) { g.fillStyle = k % 2 ? moss : mossHi; g.beginPath(); g.ellipse(xx - w / 2 + k * (w / 5), 940 - h - 300, 18, 9, 0, 0, TAU); g.fill(); }
+        for (let k = 0; k < 4; k++) P.vine(g, xx - w / 2 + R.range(6, w - 6), 940 - h - 296, R.range(60, 200), '#5e9a4a', '#7fc05a', Math.floor(xx) + k);
+      });
+    }
+    // rope bridge between two towers
+    const bx0 = 520 + 75, bx1 = 900 - 55, by = 940 - 380 - 140;
+    g.strokeStyle = '#6a4a2a'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(bx0, by); g.quadraticCurveTo((bx0 + bx1) / 2, by + 60, bx1, by + 10); g.stroke();
+    g.beginPath(); g.moveTo(bx0, by - 26); g.quadraticCurveTo((bx0 + bx1) / 2, by + 30, bx1, by - 16); g.stroke();
+    for (let i = 0; i <= 18; i++) { const t = i / 18, x = bx0 + (bx1 - bx0) * t, y = by + 2 * (1 - t) * t * 60 + t * 10; g.fillStyle = '#8a6438'; g.fillRect(x - 4, y - 3, 8, 6); }
+    // waterfalls from tower tops
+    for (const [x, h] of [[520, 380], [1300, 450]]) P.wrap(W, x, 40, (xx) => {
+      const wg = g.createLinearGradient(0, 940 - h - 290, 0, 940); wg.addColorStop(0, 'rgba(235,250,255,0.9)'); wg.addColorStop(1, 'rgba(235,250,255,0.15)');
+      g.fillStyle = wg; g.fillRect(xx + 30, 940 - h - 290, 18, h + 290);
+    });
+    // cloud bank at the bottom
+    for (let x = 0; x < W + 80; x += 60) P.wrap(W, x, 110, (xx) => P.blobCluster(g, xx, 880 + R.range(-25, 15), R.range(60, 90), '#f4f9ff', '#ffffff', Math.floor(xx) + 3, 7));
+    g.fillStyle = '#f4f9ff'; g.fillRect(0, 900, W, 40);
+    const haze = g.createLinearGradient(0, 500, 0, 940); haze.addColorStop(0, rgba('#e8f4ff', 0)); haze.addColorStop(1, rgba('#e8f4ff', 0.4));
+    g.fillStyle = haze; g.fillRect(0, 500, W, 440);
+  }, 0.8));
+  L.push({ key: 'bg_mid', p: 0.3, py: 0.16, y: -170, w: W, h: 940, depth: -70 });
+
+  addTex(scene, 'bg_near', bake(W, 420, (g) => {
+    const R = new RNG(83);
+    for (let x = 0; x < W + 100; x += 80) P.wrap(W, x, 130, (xx) => P.blobCluster(g, xx, 300 + R.range(-30, 30), R.range(70, 110), '#ffffff', '#ffffff', Math.floor(xx) + 11, 8));
+    g.fillStyle = '#ffffff'; g.fillRect(0, 330, W, 90);
+    // a few distant mossy stumps poking out of the clouds
+    for (let i = 0; i < 4; i++) { const x = R.range(0, W); P.wrap(W, x, 60, (xx) => { P.pillar(g, xx, 300, R.range(90, 160), R.range(40, 60), '#8796ac', '#a6b4c6', '#6a7a92', i + 40); g.fillStyle = '#86c05a'; g.beginPath(); g.ellipse(xx, 300 - 150, 34, 10, 0, 0, TAU); g.fill(); }); }
+  }, 0.75));
+  L.push({ key: 'bg_near', p: 0.55, py: 0.4, y: 470, w: W, h: 420, depth: -60, alpha: 0.92 });
+
+  addTex(scene, 'bg_fg', bake(2400, 760, (g) => {
+    const R = new RNG(91);
+    for (const cx of [120, 1150, 1900]) {
+      for (let i = 0; i < 9; i++) {
+        const col = i % 3 === 0 ? '#2f7a32' : i % 3 === 1 ? '#3f9a3a' : '#5cbf45';
+        P.leafShape(g, cx + R.range(-70, 70), 790 + R.range(-10, 20), R.range(130, 220), R.range(30, 48), -Math.PI / 2 + R.range(-1.15, 1.15), col, '#1f5a24');
+      }
+    }
+    for (const cx of [620, 2200]) {
+      g.strokeStyle = '#2b4a22'; g.lineWidth = 18;
+      g.beginPath(); g.moveTo(cx - 280, -10); g.quadraticCurveTo(cx, 70, cx + 300, -20); g.stroke();
+      for (let i = 0; i < 12; i++) P.leafShape(g, cx + R.range(-240, 240), R.range(6, 70), R.range(50, 95), R.range(14, 24), Math.PI / 2 + R.range(-0.9, 0.9), i % 2 ? '#2f6a2a' : '#4a8f3a', '#1f4a1a');
+      for (let i = 0; i < 3; i++) P.vine(g, cx + R.range(-200, 200), 40, R.range(80, 170), '#2f6a2a', '#5aa83f', i + cx);
+    }
+  }, 0.6));
+  L.push({ key: 'bg_fg', p: 1.32, py: 1.15, y: -20, w: 2400, h: 760, depth: 900, alpha: 1 });
+
+  return { layers: L, motes: { color: 'glowGold', n: 34 }, leaves: ['leafGreen'], tint: 0xffffff };
+}

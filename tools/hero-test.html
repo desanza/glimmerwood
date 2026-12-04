@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Kip pose test</title>
+<style>body{margin:0;background:#3d7a5c}canvas{display:block}</style></head>
+<body><canvas id="c" width="1280" height="720"></canvas>
+<script type="module">
+import { drawHero } from '../js/art/hero.js';
+const c = document.getElementById('c'), g = c.getContext('2d');
+const bg = g.createLinearGradient(0, 0, 0, 720); bg.addColorStop(0, '#9fdcc0'); bg.addColorStop(1, '#3d7a5c');
+g.fillStyle = bg; g.fillRect(0, 0, 1280, 720);
+const scarf = (dir, droop) => { const p = []; for (let i = 0; i < 9; i++) { const t = i / 8; p.push({ x: (-12 - Math.sin(t * 2.4) * 22) * dir - t * 6 * dir * (droop < 1 ? 3 : 1), y: -16 - t * 44 + Math.sin(t * 3) * droop * 2 }); } return p; };
+const base = { facing: 1, state: 'idle', time: 0.3, runPhase: 0, hat: 0, squash: 1, lean: 0, bob: 0, blink: 0, expr: 'smile', punch: -1, speedK: 1, tail: scarf(1, 3) };
+const poses = [
+  { ...base },
+  { ...base, state: 'run', runPhase: 0.6, lean: 0.12, bob: -2, tail: scarf(1, 0.8) },
+  { ...base, state: 'run', runPhase: 2.4, lean: 0.12, bob: -1, tail: scarf(1, 0.6) },
+  { ...base, state: 'run', sprint: true, runPhase: 1.2, lean: 0.22, bob: -2, tail: scarf(1, 0.2) },
+  { ...base, state: 'jump', squash: 1.15, expr: 'open', tail: scarf(1, 4) },
+  { ...base, state: 'fall', expr: 'open', tail: scarf(1, -3) },
+  { ...base, state: 'glide', glide: 1, lean: 0, tail: scarf(1, 0.2) },
+  { ...base, state: 'idle', punch: 0.5, expr: 'focus' },
+  { ...base, state: 'idle', punch: 0.5, punchUp: true, expr: 'focus' },
+  { ...base, state: 'wall', tail: scarf(-1, 3) },
+  { ...base, state: 'hurt', expr: 'hurt' },
+  { ...base, state: 'win', expr: 'happy', squash: 1.05 },
+  { ...base, facing: -1, state: 'run', runPhase: 1.0, lean: 0.12, tail: scarf(-1, 0.8) },
+  { ...base, squash: 0.72, expr: 'smile' },
+];
+const zoom = 2.2;
+poses.forEach((p, i) => {
+  const col = i % 7, row = Math.floor(i / 7);
+  g.save(); g.translate(95 + col * 180, 250 + row * 330); g.scale(zoom, zoom);
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  drawHero(g, p); g.restore();
+});
+</script></body></html>

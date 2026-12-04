@@ -1,0 +1,436 @@
+// The game itself: level, Zip, monsters, pickups, camera, parallax.
+import { Level, T } from '../game/level.js';
+import { LEVELS } from '../game/levels.js';
+import { bakeTerrain } from '../art/terrain.js';
+import { makeBackdrop } from '../art/backdrops.js';
+import { Player, PHYS } from '../game/player.js';
+import { FX } from '../game/fx.js';
+import { spawnEntities, updateEnemy, enemyBox, killEnemy, updateMover } from '../game/entities.js';
+import { Camera } from '../engine/camera.js';
+import { input } from '../engine/input.js';
+import { sound } from '../game/sound.js';
+import { HeroSprite } from '../game/herotex.js';
+import { Parallax } from './parallax.js';
+import { view, VIEW_W, VIEW_H, addTex, bimg, bsprite, setCamTopLeft } from '../engine/view.js';
+import { rectsOverlap, clamp, lerp, ease } from '../engine/util.js';
+
+const SUB = 1 / 120;
+
+export class PlayScene extends Phaser.Scene {
+  constructor() { super('Play'); }
+
+  init(data) { this.levelId = (data && data.level) || 'sky'; }
+
+  create() {
+    const t0 = performance.now();
+    const def = LEVELS[this.levelId];
+    this.def = def;
+    const level = this.level = new Level(def);
+    this.t = 0;
+    const cam = this.cameras.main;
+    cam.setZoom(view.zoom);
+    cam.setBackgroundColor(def.bg || '#6fb2f2');
+
+    // scenery
+    this.parallax = new Parallax(this, makeBackdrop(this, def.theme), level.h - VIEW_H);
+    const chunks = bakeTerrain(level, def.terrain || def.theme, view.artScale);
+    chunks.forEach((ch, i) => {
+      const key = `terrain${i}`;
+      addTex(this, key, ch.canvas);
+      this.add.image(ch.x, ch.y, key).setOrigin(0, 0).setScale(1 / ch.canvas.s).setDepth(10);
+    });
+    this.makeMotes();
+
+    // things
+    this.fx = new FX(this);
+    this.E = spawnEntities(this, level);
+    const st = level.start;
+    this.player = new Player(this, st.x, (st.ty + 1) * T);
+    this.spawnPoint = { x: this.player.x, y: this.player.y };
+    this.hero = new HeroSprite(this, 'hero', 40);
+    this.flyers = [];
+
+    // camera
+    this.camera = new Camera();
+    this.camera.bounds = { x: 0, y: -260, w: level.w, h: level.h + 320 };
+    this.camera.snapTo(this.player.x, this.player.y);
+
+    this.state = {
+      acorns: 0, total: this.E.total + this.E.gems.length * 5, jars: 0, jarsTotal: this.E.jars.length,
+      time: 0, done: false, chain: 0, lastPick: -9, bump: 0, jarBump: 0, heartBump: 0, toast: null,
+    };
+    this.hitstopT = 0;
+    this.deathT = -1;
+    this.glideFxT = 0;
+
+    this.scene.launch('HUD', { play: this });
+    this.scene.bringToTop('HUD');
+    sound.playMusic(def.music || 'forest');
+    cam.fadeIn(450, 20, 10, 40);
+    this.events.once('shutdown', () => { sound.loop('glide', false); sound.loop('wallslide', false); });
+    this.applyCamera(0);
+  }
+
+  makeMotes() {
+    this.motes = [];
+    const n = view.lowFx ? 14 : 28;
+    for (let i = 0; i < n; i++) {
+      const im = bimg(this, 0, 0, i % 3 ? 'glowGold' : 'glowWhite').setDepth(i % 2 ? 60 : -50).setBlendMode('ADD');
+      const sc = im.baseScale * (0.25 + Math.random() * 0.45);
+      im.setScale(sc);
+      this.motes.push({ im, x: Math.random() * VIEW_W, y: Math.random() * VIEW_H, p: i % 2 ? 1.15 : 0.6, ph: Math.random() * 6, sp: 8 + Math.random() * 16 });
+    }
+  }
+
+  update(time, deltaMs) {
+    const dt = Math.min(deltaMs / 1000, 1 / 20);
+    this.t += dt;
+    const p = this.player, S = this.state;
+
+    if (input.pressed.pause && !S.done && !p.dead) { this.pauseGame(); return; }
+
+    if (this.hitstopT > 0) { this.hitstopT -= dt; this.applyCamera(dt); return; }
+
+    p.control();
+    let left = dt;
+    while (left > 1e-6) {
+      const h = Math.min(SUB, left);
+      left -= h;
+      for (const m of this.E.movers) updateMover(m, h);
+      p.step(h, this.level);
+    }
+    for (const m of this.E.movers) { m.solid.dx = 0; m.solid.dy = 0; }
+
+    if (!S.done && !p.dead) S.time += dt;
+    this.updateThings(dt);
+    p.animate(dt);
+    this.hero.draw(p.pose(), p.x, p.y);
+    this.hero.img.setAlpha(p.invuln > 0 && !p.dead ? (Math.floor(this.t * 20) % 2 ? 0.35 : 1) : 1);
+
+    // glide sparkles
+    if (p.gliding) {
+      this.glideFxT -= dt;
+      if (this.glideFxT <= 0) { this.glideFxT = 0.035; this.fx.glideTrail(p.x - p.facing * 18, p.y - 30); }
+    }
+
+    this.checkFalls(dt);
+    this.applyCamera(dt);
+  }
+
+  applyCamera(dt) {
+    const p = this.player, c = this.camera;
+    if (dt > 0) c.update(dt, p);
+    const cx = c.viewX(view.zoom), cy = c.viewY(view.zoom);
+    setCamTopLeft(this.cameras.main, cx, cy);
+    this.parallax.update(cx, cy, this.t);
+    for (const m of this.motes) {
+      m.x -= m.sp * dt * 0.3; m.y -= m.sp * dt;
+      const sx = (((m.x - cx * (m.p - 1)) % VIEW_W) + VIEW_W) % VIEW_W;
+      const sy = (((m.y - cy * (m.p - 1) * 0.5) % VIEW_H) + VIEW_H) % VIEW_H;
+      m.im.setPosition(cx + sx + Math.sin(this.t * 1.3 + m.ph) * 12, cy + sy);
+      m.im.setAlpha(0.35 + 0.35 * Math.sin(this.t * 2 + m.ph));
+    }
+    // things that live in screen space: flying pickups heading to the HUD
+    for (let i = this.flyers.length - 1; i >= 0; i--) {
+      const f = this.flyers[i];
+      f.t += dt / 0.45;
+      const k = ease.inCubic(Math.min(1, f.t));
+      f.im.setPosition(lerp(f.x, cx + 150, k), lerp(f.y, cy + 58, k) - Math.sin(Math.min(1, f.t) * Math.PI) * 60);
+      f.im.setScale(f.im.baseScale * (1 + 0.4 * Math.sin(Math.min(1, f.t) * Math.PI)));
+      if (f.t >= 1) { f.im.destroy(); this.flyers.splice(i, 1); this.state.bump = 1; }
+    }
+  }
+
+  // ------------------------------------------------------------------ interactions
+  updateThings(dt) {
+    const p = this.player, E = this.E, S = this.state, t = this.t;
+    const pb = p.box();
+    const pk = p.punchBox();
+    const alive = !p.dead && !S.done;
+    const near = (x, y, rx, ry) => Math.abs(x - p.x) < rx && y > pb.y - ry && y < p.y + ry;
+
+    // acorns
+    for (const a of E.acorns) {
+      if (a.taken) continue;
+      a.img.y = a.y + Math.sin(t * 3 + a.phase) * 4;
+      a.img.rotation = Math.sin(t * 2 + a.phase) * 0.12;
+      if (alive && near(a.x, a.y, 32, 22)) this.pickAcorn(a, 1);
+    }
+    for (const g of E.gems) {
+      if (g.taken) continue;
+      g.img.y = g.y + Math.sin(t * 2.4 + g.phase) * 6;
+      g.img.setScale(g.img.baseScale * (1 + Math.sin(t * 5) * 0.06));
+      if (alive && near(g.x, g.y, 36, 26)) this.pickAcorn(g, 5);
+    }
+    for (const h of E.hearts) {
+      if (h.taken) continue;
+      h.img.y = h.y + Math.sin(t * 3 + h.phase) * 5;
+      h.img.setScale(h.img.baseScale * (1 + Math.max(0, Math.sin(t * 6)) * 0.12));
+      if (alive && near(h.x, h.y, 32, 24)) {
+        h.taken = true;
+        p.hearts = Math.min(p.maxHearts, p.hearts + 1);
+        S.heartBump = 1;
+        sound.sfx('heart');
+        this.fx.bigCollect(h.x, h.y);
+        this.tweens.add({ targets: h.img, y: h.y - 50, alpha: 0, scale: h.img.baseScale * 1.8, duration: 380, onComplete: () => h.img.destroy() });
+      }
+    }
+
+    // jars (hang + break)
+    for (const j of E.jars) {
+      if (j.broken) continue;
+      j.img.rotation = Math.sin(t * 1.6 + j.phase) * 0.07;
+      const jb = { x: j.x - 26, y: j.y + 4, w: 52, h: 70 };
+      if (alive && (pk && rectsOverlap(pk, jb) || (p.pounding && rectsOverlap(pb, jb)))) this.breakJar(j);
+    }
+
+    // enemies
+    for (const e of E.enemies) {
+      if (e.gone) continue;
+      updateEnemy(e, dt, this.level);
+      if (!e.alive || !alive) continue;
+      const eb = enemyBox(e);
+      if (pk && rectsOverlap(pk, eb)) { this.hitEnemy(e, 'punch', p.facing); continue; }
+      if (rectsOverlap(pb, eb)) {
+        const prevFeet = p.y - p.vy * dt - 2;
+        if (p.pounding) this.hitEnemy(e, 'pound', p.facing);
+        else if (p.vy > 0 && prevFeet <= eb.y + 14 && !e.spiky) {
+          this.hitEnemy(e, 'stomp', p.facing);
+          p.launch(input.down.jump ? PHYS.stompHold : PHYS.stomp);
+        } else if (p.hurt(e.x)) { this.camera.shake(0.45); this.fx.hit(p.x, p.y - 24); this.hitstopT = 0.06; }
+      }
+    }
+    E.enemies = E.enemies.filter((e) => !e.gone);
+
+    // bounce pads
+    for (const pd of E.pads) {
+      if (pd.t > 0) { pd.t -= dt; if (pd.t <= 0) pd.sprite.setFrame(0); }
+      pd.glow.setAlpha(0.55 + 0.25 * Math.sin(t * 4 + pd.x) + (pd.t > 0 ? 0.4 : 0));
+      if (alive && p.vy >= 0 && Math.abs(p.x - pd.x) < 38 && p.y >= pd.y - 34 && p.y <= pd.y + 6) {
+        p.launch(PHYS.pad);
+        p.y = Math.min(p.y, pd.y - 30);
+        pd.t = 0.3; pd.sprite.setFrame(1);
+        pd.sprite.setScale(pd.sprite.baseScale * 1.15, pd.sprite.baseScale * 0.7);
+        this.tweens.add({ targets: pd.sprite, scaleX: pd.sprite.baseScale, scaleY: pd.sprite.baseScale, duration: 420, ease: 'Elastic.easeOut' });
+        sound.sfx('bounce');
+        this.fx.bounce(pd.x, pd.y - 20);
+        this.camera.shake(0.12);
+      }
+    }
+
+    // checkpoints
+    for (const f of E.flags) {
+      if (f.on || !alive) continue;
+      if (p.x > f.x - 24 && Math.abs(p.y - f.y) < 220) {
+        f.on = true; f.sprite.setFrame(1);
+        this.spawnPoint = { x: f.x + 30, y: f.y };
+        sound.sfx('checkpoint');
+        this.fx.checkpoint(f.x + 10, f.y - 90);
+        this.toast('Checkpoint!');
+      }
+    }
+
+    // signs
+    for (const s of E.signs) {
+      const show = Math.abs(p.x - s.x) < 140 && Math.abs(p.y - s.y) < 190 ? 1 : 0;
+      s.shown += (show - s.shown) * Math.min(1, dt * 10);
+      s.label.setAlpha(s.shown);
+      s.label.y = s.y - 132 - s.shown * 18;
+      s.icon.setAlpha(1 - s.shown);
+      s.icon.y = s.y - 79 + Math.sin(t * 4) * 3;
+    }
+
+    // breakables (punch)
+    for (const bl of E.blocks) {
+      if (bl.broken || !pk) continue;
+      if (rectsOverlap(pk, { x: bl.x, y: bl.y, w: T, h: T })) this.breakBlock(bl);
+    }
+
+    // crumbling stones
+    for (const c of E.crumbles) {
+      if (c.state === 'idle') {
+        if (p.onGround && p.ground === c.solid) { c.state = 'shake'; c.t = 0; sound.sfx('crumble', { vol: 0.35 }); }
+      } else if (c.state === 'shake') {
+        c.t += dt;
+        c.img.x = c.x + Math.sin(c.t * 70) * 2.5;
+        if (c.t > 0.45) { c.state = 'fall'; c.t = 0; c.solid.active = false; this.fx.crumble(c.x + 24, c.y + 12); sound.sfx('crumble'); }
+      } else if (c.state === 'fall') {
+        c.t += dt;
+        c.img.y = c.y + c.t * c.t * 900;
+        c.img.setAlpha(Math.max(0, 1 - c.t * 1.2));
+        if (c.t > 3 && !rectsOverlap(pb, { x: c.x, y: c.y, w: T, h: 24 })) {
+          c.state = 'idle'; c.solid.active = true; c.img.setPosition(c.x, c.y).setAlpha(0);
+          this.tweens.add({ targets: c.img, alpha: 1, duration: 300 });
+        }
+      }
+    }
+
+    // waterfalls
+    for (const w of E.waterfalls) {
+      w.ts.tilePositionY -= dt * 520 * view.artScale;
+      w.mist.setAlpha(0.55 + Math.sin(t * 3 + w.ts.x) * 0.15);
+    }
+
+    // thorns
+    if (alive && this.level.touchesThorns(p)) {
+      if (p.hurt(p.x + p.facing * 10)) { this.camera.shake(0.4); this.fx.hit(p.x, p.y - 10); }
+      p.vy = -760; p.onGround = false; p.ground = null;
+    }
+
+    // goal
+    const G = E.goal;
+    if (G) {
+      G.glow.setAlpha(0.45 + Math.sin(t * 2.5) * 0.2);
+      if (alive && !G.reached && p.x > G.x - 40 && Math.abs(p.y - G.y) < 300) this.finish();
+    }
+  }
+
+  pickAcorn(a, value) {
+    const S = this.state;
+    a.taken = true;
+    S.chain = this.t - S.lastPick < 0.6 ? Math.min(S.chain + 1, 14) : 0;
+    S.lastPick = this.t;
+    S.acorns += value;
+    if (value > 1) { sound.sfx('glimmer_big'); this.fx.bigCollect(a.x, a.y); this.toast(`+${value}`); }
+    else { sound.sfx('glimmer', { step: S.chain }); this.fx.collect(a.x, a.y); }
+    this.flyers.push({ im: a.img, x: a.img.x, y: a.img.y, t: 0 });
+    a.img.setDepth(950);
+  }
+
+  breakJar(j) {
+    const S = this.state;
+    j.broken = true;
+    S.jars += 1; S.jarBump = 1;
+    sound.sfx('jar_break');
+    this.time.delayedCall(160, () => sound.sfx('free'));
+    this.fx.jarBreak(j.x, j.y + 38);
+    this.camera.shake(0.3);
+    this.hitstopT = 0.05;
+    j.img.destroy();
+    this.tweens.add({ targets: j.chain, y: j.chain.y - 120, alpha: 0, duration: 600, ease: 'Cubic.easeIn' });
+    // the freed critter does a happy loop and flies off
+    const c = bsprite(this, j.x, j.y + 38, 'critter').setDepth(65);
+    let ft = 0;
+    const ev = this.time.addEvent({
+      delay: 16, loop: true, callback: () => {
+        ft += 0.016;
+        c.setFrame(Math.floor(ft * 18) % 3);
+        c.x = j.x + Math.sin(ft * 7) * 40 * Math.min(1, ft * 2) + ft * ft * 60;
+        c.y = j.y + 38 - ft * 160 + Math.cos(ft * 7) * 20;
+        c.setScale(c.baseScale * (1 + Math.min(1, ft) * 0.4));
+        if (ft > 2.2) { c.setAlpha(Math.max(0, 1 - (ft - 2.2) * 2)); }
+        if (ft > 2.8) { ev.remove(); c.destroy(); }
+      },
+    });
+    const thanks = this.add.text(j.x, j.y + 6, 'Thank you!', {
+      fontFamily: 'Lilita One', fontSize: '26px', color: '#fff6b0', stroke: '#2a1630', strokeThickness: 7,
+    }).setOrigin(0.5).setDepth(66).setResolution(2);
+    this.tweens.add({ targets: thanks, y: j.y - 60, alpha: { from: 1, to: 0 }, duration: 1500, ease: 'Cubic.easeOut', onComplete: () => thanks.destroy() });
+    this.toast(`Critter freed!  ${S.jars} / ${S.jarsTotal}`);
+  }
+
+  breakBlock(bl) {
+    bl.broken = true;
+    bl.solid.active = false;
+    bl.img.destroy();
+    this.fx.crumble(bl.x + 24, bl.y + 24);
+    this.fx.rocks.explode(6, bl.x + 24, bl.y + 24);
+    sound.sfx('crash');
+    this.camera.shake(0.3);
+  }
+
+  hitEnemy(e, how, dir) {
+    const eb = enemyBox(e);
+    killEnemy(this, e, how, dir);
+    this.fx.hit(e.x, eb.y + eb.h / 2);
+    this.hitstopT = 0.055;
+    this.camera.shake(how === 'stomp' ? 0.2 : 0.3);
+    // every monster drops a couple of acorns' worth
+    this.state.acorns += 1;
+    this.state.bump = 1;
+  }
+
+  // ground pound landed
+  onPound(x, y) {
+    const p = this.player;
+    this.fx.pound(x, y);
+    this.camera.shake(0.5);
+    sound.sfx('stomp', { pitch: -5 });
+    sound.sfx('crash', { vol: 0.6 });
+    let broke = false;
+    for (const bl of this.E.blocks) {
+      if (bl.broken) continue;
+      if (Math.abs(bl.y - y) < 4 && x + p.w / 2 > bl.x && x - p.w / 2 < bl.x + T) { this.breakBlock(bl); broke = true; }
+    }
+    if (broke) { p.onGround = false; p.ground = null; p.pounding = true; p.poundHang = 0; }
+    for (const e of this.E.enemies) {
+      if (!e.alive || e.flying) continue;
+      if (Math.abs(e.x - x) < 140 && Math.abs(e.y - y) < 30) this.hitEnemy(e, 'pound', Math.sign(e.x - x) || 1);
+    }
+  }
+
+  toast(msg) { this.state.toast = { msg, t: 0 }; }
+
+  // ------------------------------------------------------------------ falling, dying, respawning
+  checkFalls(dt) {
+    const p = this.player;
+    if (!p.dead && p.y > this.level.h + 140) {
+      p.hearts -= 1;
+      if (p.hearts <= 0) p.die();
+      else { sound.sfx('hurt'); this.respawn(false); }
+    }
+    if (p.dead) {
+      if (this.deathT < 0) {
+        this.deathT = 0;
+        this.camera.shake(0.5);
+        this.fx.pop(p.x, p.y - 24);
+        this.tweens.add({ targets: this.hero.img, scale: this.hero.img.scale * 1.2, duration: 200, yoyo: true });
+      }
+      this.deathT += dt;
+      if (this.deathT > 1.1) { this.deathT = -1; this.respawn(true); }
+    }
+  }
+
+  respawn(full) {
+    const p = this.player, cam = this.cameras.main;
+    cam.fadeOut(180, 20, 10, 40);
+    cam.once('camerafadeoutcomplete', () => {
+      const hearts = full ? p.maxHearts : p.hearts;
+      p.reset(this.spawnPoint.x, this.spawnPoint.y);
+      p.hearts = hearts;
+      p.invuln = 1.2;
+      this.hero.img.setScale(1 / this.hero.s);
+      this.camera.snapTo(p.x, p.y);
+      sound.sfx('respawn');
+      cam.fadeIn(260, 20, 10, 40);
+    });
+  }
+
+  finish() {
+    const p = this.player, S = this.state, G = this.E.goal;
+    G.reached = true; S.done = true;
+    p.won = true;
+    sound.stopMusic({ fadeOut: 0.6 });
+    sound.sfx('win');
+    this.fx.checkpoint(G.x, G.y - 150);
+    this.fx.bigCollect(G.x, G.y - 120);
+    this.tweens.add({ targets: G.glow, scale: G.glow.baseScale * 7, alpha: 1, duration: 900, yoyo: true });
+    this.time.delayedCall(2300, () => {
+      this.cameras.main.fadeOut(400, 255, 246, 220);
+      this.cameras.main.once('camerafadeoutcomplete', () => {
+        this.scene.stop('HUD');
+        this.scene.start('Results', {
+          level: this.levelId, acorns: S.acorns, total: S.total, jars: S.jars, jarsTotal: S.jarsTotal, time: S.time,
+        });
+      });
+    });
+  }
+
+  pauseGame() {
+    sound.sfx('pause');
+    sound.loop('glide', false); sound.loop('wallslide', false);
+    sound.setVolume({ music: 0.18 });
+    this.scene.pause();
+    this.scene.get('HUD').showPause(true);
+  }
+}

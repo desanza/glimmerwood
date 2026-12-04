@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Glimmerwood</title>
+  <meta name="description" content="Glimmerwood: a colourful 2D platformer. Run, jump, glide and punch your way through the Glimmerwood with Kip." />
+  <meta property="og:title" content="Glimmerwood" />
+  <meta property="og:description" content="Run, jump, glide and punch your way through the Glimmerwood. Play in your browser." />
+  <meta property="og:image" content="og-image.jpg" />
+  <meta name="theme-color" content="#0d1f1c" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="assets/fonts/lilita-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="assets/fonts/fredoka-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="stage">
+    <div id="game-root"></div>
+    <div id="touch" aria-hidden="true">
+      <div class="pad left">
+        <button data-act="left" class="tbtn">&#9664;</button>
+        <button data-act="right" class="tbtn">&#9654;</button>
+      </div>
+      <div class="pad right">
+        <button data-act="attack" class="tbtn act">&#9994;</button>
+        <button data-act="jump" class="tbtn act big">&#11014;</button>
+      </div>
+      <button data-act="pause" class="tbtn pause">II</button>
+    </div>
+    <div id="rotate">Turn your phone sideways to play</div>
+    <div id="loading">Loading the Glimmerwood…</div>
+  </div>
+  <script src="lib/phaser.min.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
