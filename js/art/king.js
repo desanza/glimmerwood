@@ -2,6 +2,7 @@
 // Two frames: 0 = jaws wide open, 1 = chomp.
 import { bake, addTex, view } from '../engine/view.js';
 import { TAU } from '../engine/util.js';
+import { makeKing3D } from '../art3d/things3d.js';
 
 const OUT = '#2a1630';
 function ol(g, path, fill, lw = 5) { g.beginPath(); path(g); g.lineWidth = lw; g.strokeStyle = OUT; g.stroke(); g.fillStyle = fill; g.fill(); }
@@ -58,6 +59,7 @@ function drawKing(g, open) {
 
 export function makeKing(scene) {
   if (scene.textures.exists('king')) return;
+  if (makeKing3D(scene)) return;
   const W = 300, H = 300, s = view.artScale;
   const c = bake(W * 2, H, (g) => { drawKing(g, true); g.save(); g.translate(W, 0); drawKing(g, false); g.restore(); }, s);
   c.ox = 150; c.oy = 280; c.lw = W; c.lh = H;

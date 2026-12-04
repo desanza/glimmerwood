@@ -1,5 +1,6 @@
 // Entity + effect textures, all drawn in code and registered with Phaser.
 import { bake, addTex } from '../engine/view.js';
+import { make3DSprites } from '../art3d/things3d.js';
 import { TAU, rgba, RNG } from '../engine/util.js';
 
 const OUT = '#2a1630';
@@ -308,4 +309,8 @@ export function makeSprites(scene) {
     for (let i = 0; i < 18; i++) { g.fillStyle = rgba('#ffffff', R.range(0.3, 0.8)); g.fillRect(R.range(8, 56), R.range(0, 128), R.range(1.5, 3.5), R.range(14, 40)); }
     for (let i = 0; i < 10; i++) { g.fillStyle = rgba('#5ab8e8', R.range(0.2, 0.45)); g.fillRect(R.range(8, 56), R.range(0, 128), R.range(1.5, 3), R.range(10, 30)); }
   }, 1); addTex(scene, 'waterfall', c);
+
+  // 3D-rendered versions replace the drawn monsters, pickups and objects (same keys and sizes).
+  // They are rendered shortly after the title appears; a level start flushes the rest.
+  make3DSprites(scene, !/[?&]level=/.test(location.search));
 }

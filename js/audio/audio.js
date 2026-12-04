@@ -754,9 +754,17 @@ const META = {
   punch: [0.8, 0.05], hit: [0.58, 0.08], stomp: [0.6, 0.08], pop: [0.5, 0.2], glimmer: [0.45, 0.3], glimmer_big: [0.5, 0.35],
   jar_break: [0.5, 0.15], free: [0.55, 0.25], bounce: [0.5, 0.12], checkpoint: [0.55, 0.35], heart: [0.55, 0.25], hurt: [0.5, 0.08],
   death: [0.4, 0.15], respawn: [0.5, 0.35], crumble: [0.55, 0.12], roar: [0.75, 0.2], crash: [0.75, 0.15], whoosh: [0.7, 0.08],
-  splash: [0.5, 0.15], ui_move: [0.3, 0.02], ui_select: [0.45, 0.15], ui_back: [0.4, 0.08], pause: [0.45, 0.12], win: [0.6, 0.2], medal: [0.5, 0.35],
+  bird: [0.2, 0.45], splash: [0.5, 0.15], ui_move: [0.3, 0.02], ui_select: [0.45, 0.15], ui_back: [0.4, 0.08], pause: [0.45, 0.12], win: [0.6, 0.2], medal: [0.5, 0.35],
 };
 const SFX = {
+  // a little bird call: 2-5 quick whistled notes that slide up or down
+  bird(v, t, p) {
+    const n = 2 + Math.floor(Math.random() * 4), base = (2300 + Math.random() * 1500) * p, up = Math.random() > 0.4;
+    for (let i = 0; i < n; i++) {
+      const f = base * (1 + (Math.random() - 0.5) * 0.25), tt = t + i * (0.085 + Math.random() * 0.05);
+      tone(v, 'sine', f, tt, { to: f * (up ? 1.28 : 0.78), glide: 0.055, peak: 0.3 + Math.random() * 0.2, a: 0.006, d: 0.06 + Math.random() * 0.05 });
+    }
+  },
   jump(v, t, p) {
     const o = tone(v, 'triangle', 230 * p, t, { to: 700 * p, glide: 0.12, peak: 0.7, a: 0.006, d: 0.2 });
     wobble(v, o, t, 0.25, 26, 30 * p);
@@ -963,6 +971,14 @@ const SFX = {
 
 // looping sfx (sources run until loop(name, false))
 const LOOPS = {
+  // gentle forest air: wind moving through leaves
+  forest: [0.2, 0.2, (v, t) => {
+    const n = noise(v, 'pink', t, Infinity), f = filt(v, 'bandpass', 520, 0.6), l = osc(v, 'sine', 0.11, t, Infinity), lg = gain(v, 260);
+    l.connect(lg); lg.connect(f.frequency); n.connect(f);
+    const am = gain(v, 0.6), l2 = osc(v, 'sine', 0.07, t, Infinity), lg2 = gain(v, 0.3); l2.connect(lg2); lg2.connect(am.gain); f.connect(am); am.connect(v.out);
+    const n2 = noise(v, 'white', t, Infinity), f2 = filt(v, 'highpass', 4200, 0.7), g2 = gain(v, 0.05), l3 = osc(v, 'sine', 0.19, t, Infinity), lg3 = gain(v, 0.04);
+    l3.connect(lg3); lg3.connect(g2.gain); n2.connect(f2); f2.connect(g2); g2.connect(v.out);
+  }],
   wallslide: [0.35, 0.03, (v, t) => {
     const n = noise(v, 'pink', t, Infinity), f = filt(v, 'bandpass', 2600, 0.9), am = gain(v, 0.75), l = osc(v, 'sine', 9, t, Infinity), lg = gain(v, 0.25);
     l.connect(lg); lg.connect(am.gain); n.connect(f); f.connect(am); am.connect(v.out);

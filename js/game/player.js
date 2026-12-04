@@ -36,7 +36,7 @@ export class Player {
     this.landT = 0; this.stepT = 0; this.airT = 0; this.peakVy = 0;
     this.anim = { time: 0, runPhase: 0, squash: 1, squashV: 0, lean: 0, blink: 0, blinkT: 2.5, bob: 0 };
     this.tail = [];
-    for (let i = 0; i < 9; i++) this.tail.push({ x: x - 10 - i * 4, y: y - 16 - i * 4 });
+    for (let i = 0; i < 9; i++) this.tail.push({ x: x - 5 - i * 1.6, y: y - 38 + i * 3.9 });
     this.frozen = false;
     this.autoRun = 0;
   }
@@ -300,15 +300,17 @@ export class Player {
     for (let i = 0; i < n; i++) {
       const u = i / (n - 1);
       let lx, ly;
+      // Moya's leaf cape: the chain starts at the back of the neck and trails behind
       switch (state) {
-        case 'run': lx = -9 - u * (this.sprint ? 40 : 34); ly = -15 - u * (this.sprint ? 12 : 22) + Math.sin(u * 4 - t * 14) * 4 * u; break;
-        case 'jump': lx = -9 - u * 26; ly = -13 + u * 14 - Math.sin(u * 3) * 6; break;
-        case 'fall': lx = -9 - u * 18; ly = -16 - u * 40 + Math.sin(t * 18 + u * 3) * 3 * u; break;
-        case 'glide': lx = -11 - u * 42; ly = -20 + u * 2 + Math.sin(u * 5 - t * 10) * 3 * u; break;
-        case 'wall': lx = -9 - u * 10; ly = -14 + u * 34; break;
-        case 'pound': lx = -6 - u * 8; ly = -20 - u * 42; break;
-        case 'hurt': lx = -9 - u * 24; ly = -16 - u * 20 + Math.sin(t * 30) * 4 * u; break;
-        default: lx = -10 - Math.sin(u * 2.3) * 15 - u * 5 + sway * u; ly = -14 - u * 44 + Math.sin(u * 3.1) * 5;
+        case 'run': lx = -5 - u * (this.sprint ? 44 : 38); ly = -38 + u * (this.sprint ? 4 : 9) + Math.sin(u * 4 - t * 14) * 4 * u; break;
+        case 'skid': lx = -5 + u * 16; ly = -38 + u * 22; break;
+        case 'jump': lx = -5 - u * 16; ly = -38 + u * 32 - Math.sin(u * 3) * 4; break;
+        case 'fall': lx = -5 - u * 13; ly = -38 - u * 34 + Math.sin(t * 18 + u * 3) * 3 * u; break;
+        case 'glide': lx = -5 - u * 44; ly = -40 - u * 6 + Math.sin(u * 5 - t * 10) * 3 * u; break;
+        case 'wall': lx = -5 - u * 5; ly = -38 + u * 34; break;
+        case 'pound': lx = -4 - u * 4; ly = -38 - u * 42; break;
+        case 'hurt': lx = -5 - u * 26; ly = -38 - u * 16 + Math.sin(t * 30) * 4 * u; break;
+        default: lx = -5 - u * 13 + sway * u; ly = -38 + u * 31 - Math.sin(u * 3.1) * 3;
       }
       const tx = this.x + lx * f, ty = this.y + ly;
       const p = this.tail[i];

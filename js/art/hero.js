@@ -1,6 +1,7 @@
 // Zip the flying squirrel, drawn fresh every frame (cutout-style rig with outlines).
 // Origin (0,0) = between the feet. Logical units. Facing handled here.
 import { TAU, lerp, clamp } from '../engine/util.js';
+import { hero3d } from '../art3d/hero3d.js';
 
 export const HERO_W = 200, HERO_H = 180, HERO_AX = 100, HERO_AY = 132; // canvas size + feet anchor
 
@@ -58,7 +59,19 @@ function drawTail(g, pts) {
   }
 }
 
+// The hero is a 3D model (js/art3d/hero3d.js) rendered into this canvas; the hand-drawn 2D
+// squirrel below stays as the fallback when WebGL for the 3D renderer is not available.
+const use2d = typeof location !== 'undefined' && /[?&]hero2d/.test(location.search);
 export function drawHero(g, pose) {
+  if (!use2d) {
+    const m = g.getTransform();
+    const c = hero3d.render(pose, Math.min(4, Math.max(0.5, Math.hypot(m.a, m.b))));
+    if (c) { g.drawImage(c, -HERO_AX, -HERO_AY, HERO_W, HERO_H); return; }
+  }
+  drawHero2D(g, pose);
+}
+
+export function drawHero2D(g, pose) {
   const f = pose.facing >= 0 ? 1 : -1;
   const st = pose.state;
   const t = pose.time;

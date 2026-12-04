@@ -1,1 +1,4 @@
 Fredoka and Lilita One fonts: SIL Open Font License 1.1 (via @fontsource packages, https://fontsource.org).
+
+Bree Serif (bree-serif-latin-400-normal.woff2): Copyright (c) 2011 TypeTogether, SIL Open Font License 1.1 (via @fontsource/bree-serif).
+Nunito (nunito-latin-600/700/800-normal.woff2, nunito-latin-700-italic.woff2): Copyright 2014 The Nunito Project Authors, SIL Open Font License 1.1 (via @fontsource/nunito).

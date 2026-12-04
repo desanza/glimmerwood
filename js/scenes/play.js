@@ -2,6 +2,9 @@
 import { Level, T } from '../game/level.js';
 import { LEVELS } from '../game/levels.js';
 import { bakeTerrain } from '../art/terrain.js';
+import { bakeTerrain3D } from '../art3d/terrain3d.js';
+import { hero3d } from '../art3d/hero3d.js';
+import { flush3DSprites } from '../art3d/things3d.js';
 import { makeBackdrop } from '../art/backdrops.js';
 import { Player, PHYS } from '../game/player.js';
 import { FX } from '../game/fx.js';
@@ -16,6 +19,7 @@ import { view, VIEW_W, VIEW_H, addTex, bake, bimg, bsprite, setCamTopLeft, texMe
 import { rectsOverlap, clamp, lerp, ease } from '../engine/util.js';
 
 const SUB = 1 / 120;
+const terrainCache = { id: null, chunks: null };
 
 export class PlayScene extends Phaser.Scene {
   constructor() { super('Play'); }
@@ -24,6 +28,7 @@ export class PlayScene extends Phaser.Scene {
 
   create() {
     const t0 = performance.now();
+    flush3DSprites();
     const def = LEVELS[this.levelId];
     this.def = def;
     const level = this.level = new Level(def);
@@ -35,12 +40,20 @@ export class PlayScene extends Phaser.Scene {
     // scenery
     const backdrop = makeBackdrop(this, def.theme);
     this.parallax = new Parallax(this, backdrop, level.h - VIEW_H);
-    const chunks = bakeTerrain(level, def.terrain || def.theme, view.artScale);
+    const tT = performance.now();
+    // the baked ground of the level in play is kept, so restart / play again is instant
+    if (terrainCache.id !== this.levelId) {
+      terrainCache.id = this.levelId;
+      terrainCache.chunks = bakeTerrain3D(level, def.terrain || def.theme, view.artScale) || bakeTerrain(level, def.terrain || def.theme, view.artScale);
+    }
+    const chunks = terrainCache.chunks;
+    const tU = performance.now();
     chunks.forEach((ch, i) => {
       const key = `terrain${i}`;
       addTex(this, key, ch.canvas);
       this.add.image(ch.x, ch.y, key).setOrigin(0, 0).setScale(1 / ch.canvas.s).setDepth(10);
     });
+    window.__playProf = { backdrop: Math.round(tT - t0), terrain: Math.round(tU - tT), upload: Math.round(performance.now() - tU) };
     this.makeMotes();
     this.makeAmbient(def, backdrop);
     this.bulbs = [];
@@ -54,6 +67,35 @@ export class PlayScene extends Phaser.Scene {
     this.spawnPoint = { x: this.player.x, y: this.player.y };
     this.hero = new HeroSprite(this, 'hero', 40);
     this.flyers = [];
+    // light the 3D hero to match the level, and tint baked 3D objects in dim levels
+    const MOOD = { sky: [0xfff0d8, 0xbfe2ff, 1, 0xffffff], ruins: [0xffd2a0, 0xffb0c8, 1, 0xffe6d2], festival: [0xb9c6ff, 0xff8ae0, 0.82, 0xb6b4f0] }[def.theme] || [0xfff0d8, 0xbfe2ff, 1, 0xffffff];
+    hero3d.setMood(MOOD[0], MOOD[1], MOOD[2]);
+    if (MOOD[3] !== 0xffffff) {
+      const E = this.E, tint = (o) => o && o.setTint && o.setTint(MOOD[3]);
+      E.enemies.forEach((e) => tint(e.sprite)); E.pads.forEach((q) => tint(q.sprite)); E.flags.forEach((q) => tint(q.sprite));
+      E.signs.forEach((q) => tint(q.img)); E.blocks.forEach((q) => tint(q.img)); E.crumbles.forEach((q) => tint(q.img)); E.movers.forEach((q) => tint(q.img));
+      if (E.goal) tint(E.goal.img);
+    }
+    // soft contact shadows
+    if (!this.textures.exists('shadow')) {
+      const sc = bake(64, 24, (g) => { const gr = g.createRadialGradient(32, 12, 0, 32, 12, 32); gr.addColorStop(0, 'rgba(10,6,24,0.6)'); gr.addColorStop(1, 'rgba(10,6,24,0)'); g.save(); g.translate(0, 12); g.scale(1, 0.38); g.translate(0, -12); g.fillStyle = gr; g.fillRect(0, -40, 64, 104); g.restore(); }, 1);
+      sc.ox = 32; sc.oy = 12; addTex(this, 'shadow', sc);
+    }
+    this.heroShadow = bimg(this, 0, 0, 'shadow').setDepth(26);
+    for (const e of this.E.enemies) if (!e.flying) e.shadow = bimg(this, e.x, e.y, 'shadow').setDepth(26);
+    // camera glow + vignette (high quality only)
+    let quality = 'high';
+    try { quality = (JSON.parse(localStorage.getItem('moya-settings-v1') || '{}').quality) || 'high'; } catch (e) { /* default */ }
+    // (a full-screen bloom pass blurred the whole picture and cost 10+ fps on laptop graphics,
+    //  so glow comes from additive sprites instead; the vignette is one cheap overlay image)
+    this.vignette = null;
+    if (quality !== 'low') {
+      if (!this.textures.exists('vignette')) {
+        const vg = bake(320, 180, (g) => { const gr = g.createRadialGradient(160, 86, 70, 160, 90, 200); gr.addColorStop(0, 'rgba(12,6,30,0)'); gr.addColorStop(0.62, 'rgba(12,6,30,0.06)'); gr.addColorStop(1, 'rgba(12,6,30,0.5)'); g.fillStyle = gr; g.fillRect(0, 0, 320, 180); }, 1);
+        addTex(this, 'vignette', vg);
+      }
+      this.vignette = this.add.image(0, 0, 'vignette').setOrigin(0, 0).setDepth(985).setDisplaySize(VIEW_W + 4, VIEW_H + 4);
+    }
 
     // camera
     this.camera = new Camera();
@@ -94,6 +136,7 @@ export class PlayScene extends Phaser.Scene {
     document.body.classList.add('in-game');
     this.events.once('shutdown', () => { sound.loop('glide', false); sound.loop('wallslide', false); document.body.classList.remove('in-game'); });
     this.applyCamera(0);
+    window.__playCreateMs = Math.round(performance.now() - t0);   // handy when tuning load time
   }
 
   // one sagging string of 8 bulbs per bar; bulbs light up in turn with the beat.
@@ -194,6 +237,14 @@ export class PlayScene extends Phaser.Scene {
     this.hero.draw(p.pose(), p.x, p.y);
     this.hero.img.setAlpha(p.invuln > 0 && !p.dead ? (Math.floor(this.t * 20) % 2 ? 0.35 : 1) : 1);
 
+    // contact shadow on the ground below Moya
+    const gy = this.groundBelow(p.x, p.y);
+    if (gy === null || p.dead) this.heroShadow.setVisible(false);
+    else {
+      const k = clamp(1 - (gy - p.y) / 260, 0.2, 1);
+      this.heroShadow.setVisible(true).setPosition(p.x, gy + 1).setScale(this.heroShadow.baseScale * (0.55 + 0.6 * k), this.heroShadow.baseScale * k).setAlpha(0.35 + 0.5 * k);
+    }
+
     // glide sparkles
     if (p.gliding) {
       this.glideFxT -= dt;
@@ -201,6 +252,10 @@ export class PlayScene extends Phaser.Scene {
     }
 
     if (this.chase) this.chaseUpdate(dt);
+    if (this.def.theme === 'sky') {      // the odd bird call in the daytime world
+      this.birdT = (this.birdT ?? 4) - dt;
+      if (this.birdT <= 0) { this.birdT = 4 + Math.random() * 7; sound.sfx('bird', { pitch: -3 + Math.random() * 8, pan: Math.random() * 1.6 - 0.8, vol: 0.45 }); }
+    }
     this.checkFalls(dt);
     this.applyCamera(dt);
   }
@@ -232,6 +287,15 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  // y of the first surface under (x, y), or null over a pit
+  groundBelow(x, y) {
+    const L = this.level, tx = Math.floor(x / T);
+    let best = null;
+    for (let ty = Math.max(0, Math.floor((y - 1) / T)); ty < L.rows; ty++) if (L.isSolid(tx, ty) || L.isOneWay(tx, ty)) { best = ty * T; if (best >= y - 2) break; best = null; }
+    for (const s of L.solids) if (s.active && x > s.x && x < s.x + s.w && s.y >= y - 2 && (best === null || s.y < best)) best = s.y;
+    return best;
+  }
+
   applyCamera(dt) {
     const p = this.player, c = this.camera;
     if (dt > 0) c.update(dt, p);
@@ -247,6 +311,7 @@ export class PlayScene extends Phaser.Scene {
       m.im.setAlpha(0.35 + 0.35 * Math.sin(this.t * 2 + m.ph));
     }
     if (this.leafEm) this.leafEm.setPosition(cx, cy);
+    if (this.vignette) this.vignette.setPosition(cx - 2, cy - 2);
     for (const b of this.birds) {
       b.x -= b.sp * dt;
       const sx = (((b.x - cx * 0.08) % (VIEW_W + 200)) + VIEW_W + 200) % (VIEW_W + 200) - 100;
@@ -380,6 +445,7 @@ export class PlayScene extends Phaser.Scene {
     for (const e of E.enemies) {
       if (e.gone) continue;
       updateEnemy(e, dt, this.level);
+      if (e.shadow) { if (e.alive) e.shadow.setPosition(e.x, e.y + 1); else if (e.shadow.visible) e.shadow.setVisible(false); }
       if (this.mx && e.alive) {
         const k = this.mx.pulse;
         e.sprite.setScale(e.sprite.baseScale * (1 + 0.1 * k), e.sprite.baseScale * (1 - 0.12 * k + 0.06));
@@ -432,10 +498,12 @@ export class PlayScene extends Phaser.Scene {
 
     // signs
     for (const s of E.signs) {
-      const show = Math.abs(p.x - s.x) < 140 && Math.abs(p.y - s.y) < 190 ? 1 : 0;
+      // (not during the level's opening banner, which sits in the same spot)
+      const show = this.t > 4.3 && Math.abs(p.x - s.x) < 140 && Math.abs(p.y - s.y) < 190 ? 1 : 0;
       s.shown += (show - s.shown) * Math.min(1, dt * 10);
       s.label.setAlpha(s.shown);
-      s.label.y = s.y - 132 - s.shown * 18;
+      s.label.y = s.y - 138 - s.label.boardH / 2 - s.shown * 14;
+      s.label.setScale(0.85 + 0.15 * s.shown);
       s.icon.setAlpha(1 - s.shown);
       s.icon.y = s.y - 79 + Math.sin(t * 4) * 3;
     }

@@ -1,8 +1,9 @@
-// HUD overlay on top of Play: portrait, acorns, hearts, critter jars, timer, pause menu, toasts.
+// HUD overlay on top of Play: portrait, seeds, hearts, critter jars, timer, pause menu, toasts.
 import { view, bimg, setCamTopLeft, VIEW_W, VIEW_H } from '../engine/view.js';
 import { input } from '../engine/input.js';
 import { sound } from '../game/sound.js';
-import { txt, button, Menu, fmtTime } from './ui.js';
+import { txt, body, woodButton, panel, Menu, fmtTime, getSettings, saveSettings } from './ui.js';
+import { ensureUiArt } from '../art/menuart.js';
 
 export class HUDScene extends Phaser.Scene {
   constructor() { super('HUD'); }
@@ -13,6 +14,7 @@ export class HUDScene extends Phaser.Scene {
     cam.setZoom(view.zoom);
     setCamTopLeft(cam, 0, 0);
     this.paused = false;
+    ensureUiArt(this);
 
     // portrait badge + acorn counter
     this.portrait = bimg(this, 66, 64, 'portrait');
@@ -28,12 +30,14 @@ export class HUDScene extends Phaser.Scene {
 
     // timer pill + pause button
     const g = this.add.graphics();
-    g.fillStyle(0x2a1630, 0.55); g.fillRoundedRect(VIEW_W - 268, 24, 166, 48, 24);
-    this.timeTxt = txt(this, VIEW_W - 185, 49, '0:00.00', 28, '#ffffff', { font: 'Fredoka', thick: 0, extra: { fontStyle: '700' } });
+    g.fillStyle(0x24140a, 0.62); g.fillRoundedRect(VIEW_W - 268, 24, 166, 48, 24);
+    g.lineStyle(1.5, 0xffd98a, 0.35); g.strokeRoundedRect(VIEW_W - 268, 24, 166, 48, 24);
+    this.timeTxt = body(this, VIEW_W - 185, 48, '0:00.00', 27, '#fff3d6', { weight: '800' });
     const pb = this.add.graphics();
-    pb.fillStyle(0x2a1630, 1); pb.fillCircle(0, 2, 30);
-    pb.fillStyle(0xffc93c, 1); pb.fillCircle(0, 0, 26);
-    pb.fillStyle(0x2a1630, 1); pb.fillRoundedRect(-9, -11, 6, 22, 3); pb.fillRoundedRect(3, -11, 6, 22, 3);
+    pb.fillStyle(0x24140a, 1); pb.fillCircle(0, 2, 30);
+    pb.fillStyle(0xffb23a, 1); pb.fillCircle(0, 0, 26);
+    pb.fillStyle(0xffe08a, 0.6); pb.fillEllipse(0, -9, 34, 18);
+    pb.fillStyle(0x4a2408, 1); pb.fillRoundedRect(-9, -11, 6, 22, 3); pb.fillRoundedRect(3, -11, 6, 22, 3);
     this.pauseBtn = this.add.container(VIEW_W - 58, 48, [pb]).setSize(64, 64).setInteractive({ useHandCursor: true });
     this.pauseBtn.on('pointerdown', () => { if (!this.paused) this.play.pauseGame(); });
     if (view.isTouch) this.pauseBtn.setVisible(false); // phones use the bigger on-screen pause button
@@ -41,7 +45,7 @@ export class HUDScene extends Phaser.Scene {
     // beat dots for music levels
     this.dots = [];
     if (this.play.mx) {
-      for (let i = 0; i < 4; i++) this.dots.push(this.add.circle(VIEW_W / 2 - 54 + i * 36, VIEW_H - 34, 11, 0xffffff, 1).setStrokeStyle(4, 0x2a1630));
+      for (let i = 0; i < 4; i++) this.dots.push(this.add.circle(VIEW_W / 2 - 54 + i * 36, VIEW_H - 34, 11, 0xffffff, 1).setStrokeStyle(4, 0x24140a));
     }
     // toast
     this.toastTxt = txt(this, VIEW_W / 2, 140, '', 44, '#fff6b0').setAlpha(0);
@@ -53,7 +57,7 @@ export class HUDScene extends Phaser.Scene {
     const def = this.play.def;
     const tip = (view.isTouch && def.tipTouch) || def.tip || '';
     const name = txt(this, VIEW_W / 2, 0, def.name, 60, '#ffe36a');
-    const tipTxt = txt(this, VIEW_W / 2, 52, tip, 24, '#ffffff', { font: 'Fredoka', thick: 6, extra: { fontStyle: '700', wordWrap: { width: 900 } } });
+    const tipTxt = body(this, VIEW_W / 2, 54, tip, 24, '#fff6e0', { weight: '800', stroke: '#24140a', thick: 6, extra: { wordWrap: { width: 900 } } });
     const banner = this.add.container(0, 200, [name, tipTxt]).setAlpha(0);
     this.tweens.add({ targets: banner, alpha: 1, y: 215, duration: 350, delay: 250, ease: 'Cubic.easeOut' });
     this.tweens.add({ targets: banner, alpha: 0, y: 195, duration: 450, delay: 3900, onComplete: () => banner.destroy() });
@@ -96,7 +100,7 @@ export class HUDScene extends Phaser.Scene {
     if (S.toast && S.toast !== this.lastToast) {
       this.lastToast = S.toast;
       const big = S.toast.big;
-      this.toastTxt.setText(S.toast.msg).setAlpha(1).setScale(0.4).setY(big ? 420 : 150).setFontSize(big ? 110 : 44).setStroke('#2a1630', big ? 18 : 9);
+      this.toastTxt.setText(S.toast.msg).setAlpha(1).setScale(0.4).setY(big ? 420 : 150).setFontSize(big ? 110 : 44).setStroke('#24140a', big ? 18 : 9);
       this.tweens.killTweensOf(this.toastTxt);
       this.tweens.add({ targets: this.toastTxt, scale: 1, duration: big ? 220 : 380, ease: 'Back.easeOut' });
       this.tweens.add({ targets: this.toastTxt, alpha: 0, y: big ? 390 : 120, delay: big ? 260 : 1100, duration: big ? 220 : 400 });
@@ -107,18 +111,18 @@ export class HUDScene extends Phaser.Scene {
     this.paused = on;
     if (on) {
       const ui = this.add.container(0, 0).setDepth(100);
-      const dim = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W + 40, VIEW_H + 40, 0x1a0c2a, 0.6).setInteractive();
-      const panel = this.add.graphics();
-      panel.fillStyle(0x2a1630, 1); panel.fillRoundedRect(VIEW_W / 2 - 220, 150, 440, 430, 36);
-      panel.fillStyle(0x4a2a6a, 1); panel.fillRoundedRect(VIEW_W / 2 - 210, 158, 420, 414, 30);
-      const title = txt(this, VIEW_W / 2, 215, 'Paused', 58, '#ffe36a');
-      const muteLabel = () => (sound.isMuted() ? 'Sound: Off' : 'Sound: On');
-      const bResume = button(this, VIEW_W / 2, 305, 300, 60, 'Resume', () => this.resume());
-      const bRestart = button(this, VIEW_W / 2, 380, 300, 60, 'Restart level', () => this.leave('restart'), 0x8fe36a);
+      const dim = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W + 40, VIEW_H + 40, 0x140a22, 0.62).setInteractive();
+      const P = panel(this, VIEW_W / 2, 366, 460, 486, 'Paused');
+      const muteLabel = () => (getSettings().muted ? 'Sound: Off' : 'Sound: On');
+      const o = { w: 312, h: 58, size: 26 };
+      const bResume = woodButton(this, 0, -96, 'Resume', () => this.resume(), { ...o, kind: 'gold', icon: 'm_ico_play' });
+      const bRestart = woodButton(this, 0, -28, 'Restart world', () => this.leave('restart'), { ...o, icon: 'm_ico_retry' });
       let bSound;
-      bSound = button(this, VIEW_W / 2, 455, 300, 60, muteLabel(), () => { sound.setMuted(!sound.isMuted()); bSound.list[1].setText(muteLabel()); }, 0x7fd4ff);
-      const bQuit = button(this, VIEW_W / 2, 530, 300, 60, 'Level select', () => this.leave('select'), 0xff9ac2);
-      ui.add([dim, panel, title, bResume, bRestart, bSound, bQuit]);
+      bSound = woodButton(this, 0, 40, muteLabel(), () => { saveSettings({ muted: !getSettings().muted }); bSound.label.setText(muteLabel()); }, { ...o, icon: 'm_ico_sound' });
+      const bQuit = woodButton(this, 0, 108, 'World select', () => this.leave('select'), { ...o, icon: 'm_ico_map' });
+      P.add([bResume, bRestart, bSound, bQuit]);
+      P.add(body(this, 0, 180, view.isTouch ? 'Tap a button' : '↑ ↓  choose      Enter  select      Esc  resume', 15, '#c9b29a', { weight: '700' }));
+      ui.add([dim, P]);
       this.menu = new Menu([bResume, bRestart, bSound, bQuit]);
       this.pauseUI = ui;
       ui.setAlpha(0);
@@ -130,14 +134,14 @@ export class HUDScene extends Phaser.Scene {
 
   resume() {
     this.showPause(false);
-    sound.setVolume({ music: 0.55 });
+    sound.setVolume({ music: getSettings().music });
     this.scene.resume('Play');
     this.play.onResume();
   }
 
   leave(where) {
     this.showPause(false);
-    sound.setVolume({ music: 0.55 });
+    sound.setVolume({ music: getSettings().music });
     const id = this.play.levelId;
     this.scene.stop('Play');
     if (where === 'restart') this.scene.start('Play', { level: id });

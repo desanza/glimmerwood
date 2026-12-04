@@ -58,10 +58,20 @@ export function spawnEntities(scene, level) {
       case 'sign': {
         const img = bimg(scene, x, groundY, 'sign').setDepth(16);
         const txt = typeof s.text === 'string' ? s.text : (view.isTouch ? s.text.t : s.text.k);
-        const label = scene.add.text(x, groundY - 150, txt, {
-          fontFamily: 'Fredoka', fontSize: '22px', fontStyle: '600', color: '#3a1f12', align: 'center',
-          backgroundColor: '#fff3d6', padding: { x: 14, y: 9 }, wordWrap: { width: 300 },
-        }).setOrigin(0.5, 1).setDepth(70).setAlpha(0).setResolution(2);
+        // a carved-wood speech panel: rounded dark board, gold rim, cream lettering
+        const words = scene.add.text(0, 0, txt, {
+          fontFamily: 'Nunito, Fredoka, sans-serif', fontSize: '21px', fontStyle: '800', color: '#fff3d2', align: 'center',
+          wordWrap: { width: 310 }, lineSpacing: 3,
+        }).setOrigin(0.5, 0.5).setResolution(2);
+        const bw = words.width + 36, bh = words.height + 24;
+        const board = scene.add.graphics();
+        board.fillStyle(0x1e120c, 0.55); board.fillRoundedRect(-bw / 2 + 3, -bh / 2 + 5, bw, bh, 16);
+        board.fillStyle(0xe2b25c, 1); board.fillRoundedRect(-bw / 2 - 3, -bh / 2 - 3, bw + 6, bh + 6, 18);
+        board.fillStyle(0x5a3620, 1); board.fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 15);
+        board.fillStyle(0x7a4c2c, 1); board.fillRoundedRect(-bw / 2 + 4, -bh / 2 + 4, bw - 8, bh * 0.42, 11);
+        board.fillStyle(0x5a3620, 1); board.fillTriangle(-10, bh / 2 - 1, 10, bh / 2 - 1, 0, bh / 2 + 12);
+        const label = scene.add.container(x, groundY - 150, [board, words]).setDepth(70).setAlpha(0);
+        label.boardH = bh;
         const icon = scene.add.text(x, groundY - 79, '!', { fontFamily: 'Lilita One', fontSize: '30px', color: '#ffe36a', stroke: '#5a3a1a', strokeThickness: 6 }).setOrigin(0.5).setDepth(17).setResolution(2);
         E.signs.push({ x, y: groundY, img, label, icon, shown: 0 });
         break;

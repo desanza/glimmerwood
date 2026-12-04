@@ -3,6 +3,11 @@
 import { bake, addTex } from '../engine/view.js';
 import { RNG, TAU, rgba, mixHex } from '../engine/util.js';
 import * as P from './paint.js';
+import { islandsImage, PALETTES } from '../art3d/scenery3d.js';
+
+const DAYLIGHT = { key: 0xfff0d8, keyI: 2.4, dir: [-600, 900, 700], sky: 0xcfe6ff, ground: 0x7a8aa8, hemiI: 0.95 };
+const DUSKLIGHT = { key: 0xffc08a, keyI: 2.6, dir: [-300, 420, 800], sky: 0xffa8a0, ground: 0x5a3050, hemiI: 0.9 };
+const NIGHTLIGHT = { key: 0xa8b8ff, keyI: 1.7, dir: [520, 800, 620], sky: 0x6a5ad8, ground: 0x1a1440, hemiI: 0.95 };
 
 const W = 1600;
 
@@ -44,13 +49,29 @@ export function makeBackdrop(scene, theme) {
   const bd = buildBackdrop(scene, t);
   for (const L of bd.layers) {
     const nk = `${L.key}@${t}`;
-    const src = scene.textures.get(L.key).getSourceImage();
+    let src = scene.textures.get(L.key).getSourceImage();
+    src = focusBlur(src, L);
     addTex(scene, nk, src);
     scene.textures.remove(L.key);
     L.key = nk;
   }
   built[t] = bd;
   return bd;
+}
+
+// Camera-like depth of field: far scenery and the leaves right in front of the lens go soft,
+// so the play area reads as the sharp plane. Done once on the baked canvases (free at runtime).
+function focusBlur(src, L) {
+  if (L.fixed || L.ray) return src;
+  const front = L.depth >= 900;
+  const px = (front ? 4.2 : L.p <= 0.1 ? 1.1 : L.p <= 0.35 ? 1.2 : 0.9) * (src.s || 1) * 1.5;
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d');
+  if (!('filter' in g)) return src;
+  g.filter = `blur(${px.toFixed(1)}px)${front ? ' brightness(0.82) saturate(0.9)' : ''}`;
+  for (const dx of [-src.width, 0, src.width]) g.drawImage(src, dx, 0);   // wrap so the tiling stays seamless
+  c.s = src.s; c.ox = src.ox; c.oy = src.oy; c.lw = src.lw; c.lh = src.lh;
+  return c;
 }
 
 function buildBackdrop(scene, theme) {
@@ -157,19 +178,31 @@ function ruinsBackdrop(scene) {
     const gr = g.createLinearGradient(0, 220, 0, 620); gr.addColorStop(0, '#c86a7a'); gr.addColorStop(1, '#8a4a6a');
     P.fillRidge(g, hills, 620, gr);
     const R = new RNG(8);
-    for (let i = 0; i < 9; i++) { const x = R.range(0, W); P.wrap(W, x, 60, (xx) => P.pillar(g, xx, 520, R.range(60, 160), R.range(20, 34), '#a8566e', '#c46a80', '#8a4660', i)); }
+    const far3 = islandsImage(W, 620, 0.6, {
+      seed: 15, palette: PALETTES.dusk, light: DUSKLIGHT, tint: [214, 120, 128, 0.42],
+      islands: [[200, 300, 110, { towers: 2, trees: 1, fall: 0.3 }], [640, 250, 140, { towers: 3, trees: 1, arch: 0.45 }], [1080, 320, 100, { towers: 2, trees: 2, fall: -0.3 }], [1430, 240, 120, { towers: 2, trees: 1 }], [860, 120, 55, { towers: 1, trees: 0 }]],
+    });
+    if (far3) g.drawImage(far3, 0, 0, W, 620);
+    else for (let i = 0; i < 9; i++) { const x = R.range(0, W); P.wrap(W, x, 60, (xx) => P.pillar(g, xx, 520, R.range(60, 160), R.range(20, 34), '#a8566e', '#c46a80', '#8a4660', i)); }
     const fog = g.createLinearGradient(0, 380, 0, 620); fog.addColorStop(0, rgba('#ffd0a0', 0)); fog.addColorStop(1, rgba('#ffd0a0', 0.55));
     g.fillStyle = fog; g.fillRect(0, 380, W, 240);
   }, 0.6));
   L.push({ key: 'bg_far', p: 0.08, py: 0.04, y: 130, w: W, h: 620, depth: -90 });
   addTex(scene, 'bg_mid', bake(W, 900, (g) => {
     const R = new RNG(12);
-    for (let i = 0; i < 6; i++) {
-      const x = 120 + i * 270 + R.range(-40, 40);
-      P.wrap(W, x, 120, (xx) => P.pillar(g, xx, 900, R.range(300, 560), R.range(50, 80), '#6a3550', '#874766', '#4f2440', 20 + i));
+    const mid3 = islandsImage(W, 900, 0.8, {
+      seed: 19, palette: PALETTES.dusk, light: DUSKLIGHT, tint: [120, 50, 90, 0.3],
+      islands: [[220, 520, 190, { towers: 3, trees: 2, fall: 0.35, arch: -0.4 }], [790, 400, 220, { towers: 4, trees: 2, fall: -0.3 }], [1300, 580, 180, { towers: 3, trees: 2, arch: 0.4 }], [1040, 200, 75, { towers: 1, trees: 1 }]],
+    });
+    if (mid3) g.drawImage(mid3, 0, 0, W, 900);
+    else {
+      for (let i = 0; i < 6; i++) {
+        const x = 120 + i * 270 + R.range(-40, 40);
+        P.wrap(W, x, 120, (xx) => P.pillar(g, xx, 900, R.range(300, 560), R.range(50, 80), '#6a3550', '#874766', '#4f2440', 20 + i));
+      }
+      g.fillStyle = '#6a3550';
+      g.beginPath(); g.moveTo(560, 900); g.lineTo(560, 520); g.quadraticCurveTo(700, 380, 840, 520); g.lineTo(840, 900); g.lineTo(800, 900); g.lineTo(800, 540); g.quadraticCurveTo(700, 440, 600, 540); g.lineTo(600, 900); g.closePath(); g.fill();
     }
-    g.fillStyle = '#6a3550';
-    g.beginPath(); g.moveTo(560, 900); g.lineTo(560, 520); g.quadraticCurveTo(700, 380, 840, 520); g.lineTo(840, 900); g.lineTo(800, 900); g.lineTo(800, 540); g.quadraticCurveTo(700, 440, 600, 540); g.lineTo(600, 900); g.closePath(); g.fill();
     for (let i = 0; i < 10; i++) { const vx = R.range(0, W); P.wrap(W, vx, 20, (xx) => P.vine(g, xx, R.range(300, 500), R.range(100, 220), '#4a2a3a', '#7a8a3a', Math.floor(xx))); }
     const fog = g.createLinearGradient(0, 620, 0, 900); fog.addColorStop(0, rgba('#ffb88a', 0)); fog.addColorStop(1, rgba('#ffb88a', 0.5));
     g.fillStyle = fog; g.fillRect(0, 620, W, 280);
@@ -194,14 +227,21 @@ function festivalBackdrop(scene) {
     const hills = P.ridge(W, 360, 60, 41, [1, 2, 3, 6]);
     P.fillRidge(g, hills, 620, '#2a1f5a');
     const R = new RNG(4);
-    // distant pagoda-like towers with lit windows
-    for (let i = 0; i < 6; i++) {
-      const x = R.range(0, W), h = R.range(100, 220), w = R.range(40, 70);
-      P.wrap(W, x, 80, (xx) => {
-        g.fillStyle = '#231a4e'; g.fillRect(xx - w / 2, 420 - h, w, h + 200);
-        g.fillStyle = '#231a4e'; g.beginPath(); g.moveTo(xx - w * 0.9, 420 - h); g.lineTo(xx, 420 - h - w * 0.7); g.lineTo(xx + w * 0.9, 420 - h); g.fill();
-        for (let k = 0; k < 6; k++) { g.fillStyle = rgba('#ffd27a', R.range(0.4, 0.9)); g.fillRect(xx - w / 2 + 8 + (k % 2) * (w - 24), 430 - h + 20 + Math.floor(k / 2) * 34, 8, 12); }
-      });
+    const far3 = islandsImage(W, 620, 0.6, {
+      seed: 25, palette: PALETTES.night, light: NIGHTLIGHT, tint: [40, 30, 96, 0.3],
+      islands: [[160, 300, 105, { towers: 3, trees: 1 }], [560, 250, 140, { towers: 4, trees: 1, fall: 0.3 }], [1010, 320, 110, { towers: 3, trees: 2 }], [1400, 260, 125, { towers: 3, trees: 1, fall: -0.3 }]],
+    });
+    if (far3) g.drawImage(far3, 0, 0, W, 620);
+    else {
+      // distant pagoda-like towers with lit windows
+      for (let i = 0; i < 6; i++) {
+        const x = R.range(0, W), h = R.range(100, 220), w = R.range(40, 70);
+        P.wrap(W, x, 80, (xx) => {
+          g.fillStyle = '#231a4e'; g.fillRect(xx - w / 2, 420 - h, w, h + 200);
+          g.fillStyle = '#231a4e'; g.beginPath(); g.moveTo(xx - w * 0.9, 420 - h); g.lineTo(xx, 420 - h - w * 0.7); g.lineTo(xx + w * 0.9, 420 - h); g.fill();
+          for (let k = 0; k < 6; k++) { g.fillStyle = rgba('#ffd27a', R.range(0.4, 0.9)); g.fillRect(xx - w / 2 + 8 + (k % 2) * (w - 24), 430 - h + 20 + Math.floor(k / 2) * 34, 8, 12); }
+        });
+      }
     }
   }, 0.6));
   L.push({ key: 'bg_far', p: 0.08, py: 0.04, y: 120, w: W, h: 620, depth: -90 });
@@ -298,7 +338,14 @@ function skyBackdrop(scene) {
   addTex(scene, 'bg_far', bake(W, 640, (g) => {
     const R = new RNG(61);
     const col = '#9ebfe6', hi = '#bcd6f2', dark = '#7f9fcc', under = '#8aaad8', moss = '#a8d0b8';
-    for (const [x, y, w, hh] of [[180, 330, 220, 120], [620, 280, 300, 170], [1100, 350, 200, 100], [1420, 300, 240, 140]]) {
+    // floating islands with ruins: real 3D models when available, flat shapes otherwise
+    const far3 = islandsImage(W, 640, 0.6, {
+      seed: 5, palette: PALETTES.day, light: DAYLIGHT, tint: [164, 196, 234, 0.52],
+      islands: [[180, 335, 105, { towers: 2, trees: 1, fall: 0.3 }], [620, 290, 150, { towers: 3, trees: 2, fall: -0.4, arch: 0.5 }], [1100, 355, 95, { towers: 1, trees: 2 }],
+        [1420, 310, 118, { towers: 2, trees: 1, fall: 0.2 }], [900, 170, 58, { towers: 1, trees: 1 }], [380, 150, 48, { towers: 0, trees: 2 }]],
+    });
+    if (far3) g.drawImage(far3, 0, 0, W, 640);
+    else for (const [x, y, w, hh] of [[180, 330, 220, 120], [620, 280, 300, 170], [1100, 350, 200, 100], [1420, 300, 240, 140]]) {
       P.wrap(W, x, w, (xx) => { island(g, xx, y, w * 1.2, col, under, moss, Math.floor(xx), true); castle(g, xx, y - 6, w * 0.7, hh, col, hi, dark, Math.floor(xx) + 3); });
     }
     // airships
@@ -325,35 +372,43 @@ function skyBackdrop(scene) {
   addTex(scene, 'bg_mid', bake(W, 940, (g) => {
     const R = new RNG(71);
     const col = '#7f97b5', hi = '#a3b8d0', dark = '#61789a', moss = '#7fb06a', mossHi = '#9ccf7a';
-    // tall ruined towers rising from the clouds
-    const towers = [[150, 520, 120], [520, 380, 150], [900, 600, 110], [1300, 450, 140]];
-    for (const [x, h, w] of towers) {
-      P.wrap(W, x, w, (xx) => {
-        g.fillStyle = col; g.fillRect(xx - w / 2, 940 - h - 300, w, h + 300);
-        for (let k = 0; k < 4; k++) g.fillRect(xx - w / 2 + k * (w / 3.4), 940 - h - 330, w / 6, 32);
-        g.fillStyle = hi; g.fillRect(xx - w / 2, 940 - h - 300, w * 0.2, h + 300);
-        g.fillStyle = dark; g.fillRect(xx + w / 2 - w * 0.18, 940 - h - 300, w * 0.18, h + 300);
-        // block lines
-        g.strokeStyle = rgba(dark, 0.6); g.lineWidth = 2;
-        for (let y = 940 - h - 300 + 40; y < 940; y += 40) { g.beginPath(); g.moveTo(xx - w / 2, y); g.lineTo(xx + w / 2, y); g.stroke(); }
-        // arched window
-        g.fillStyle = '#4c5f80'; g.beginPath(); g.moveTo(xx - 14, 940 - h - 160); g.lineTo(xx - 14, 940 - h - 200); g.quadraticCurveTo(xx, 940 - h - 222, xx + 14, 940 - h - 200); g.lineTo(xx + 14, 940 - h - 160); g.fill();
-        // moss caps + drapes
-        for (let k = 0; k < 6; k++) { g.fillStyle = k % 2 ? moss : mossHi; g.beginPath(); g.ellipse(xx - w / 2 + k * (w / 5), 940 - h - 300, 18, 9, 0, 0, TAU); g.fill(); }
-        for (let k = 0; k < 4; k++) P.vine(g, xx - w / 2 + R.range(6, w - 6), 940 - h - 296, R.range(60, 200), '#5e9a4a', '#7fc05a', Math.floor(xx) + k);
+    const mid3 = islandsImage(W, 940, 0.8, {
+      seed: 9, palette: PALETTES.day, light: DAYLIGHT, tint: [176, 206, 238, 0.26],
+      islands: [[230, 590, 185, { towers: 3, trees: 3, fall: 0.35, arch: -0.45 }], [770, 450, 225, { towers: 4, trees: 3, fall: -0.3 }], [1290, 640, 175, { towers: 2, trees: 4, fall: 0.4, arch: 0.4 }],
+        [1030, 240, 78, { towers: 1, trees: 1 }], [470, 250, 68, { towers: 1, trees: 2, fall: 0.2 }]],
+    });
+    if (mid3) g.drawImage(mid3, 0, 0, W, 940);
+    else {
+      // tall ruined towers rising from the clouds
+      const towers = [[150, 520, 120], [520, 380, 150], [900, 600, 110], [1300, 450, 140]];
+      for (const [x, h, w] of towers) {
+        P.wrap(W, x, w, (xx) => {
+          g.fillStyle = col; g.fillRect(xx - w / 2, 940 - h - 300, w, h + 300);
+          for (let k = 0; k < 4; k++) g.fillRect(xx - w / 2 + k * (w / 3.4), 940 - h - 330, w / 6, 32);
+          g.fillStyle = hi; g.fillRect(xx - w / 2, 940 - h - 300, w * 0.2, h + 300);
+          g.fillStyle = dark; g.fillRect(xx + w / 2 - w * 0.18, 940 - h - 300, w * 0.18, h + 300);
+          // block lines
+          g.strokeStyle = rgba(dark, 0.6); g.lineWidth = 2;
+          for (let y = 940 - h - 300 + 40; y < 940; y += 40) { g.beginPath(); g.moveTo(xx - w / 2, y); g.lineTo(xx + w / 2, y); g.stroke(); }
+          // arched window
+          g.fillStyle = '#4c5f80'; g.beginPath(); g.moveTo(xx - 14, 940 - h - 160); g.lineTo(xx - 14, 940 - h - 200); g.quadraticCurveTo(xx, 940 - h - 222, xx + 14, 940 - h - 200); g.lineTo(xx + 14, 940 - h - 160); g.fill();
+          // moss caps + drapes
+          for (let k = 0; k < 6; k++) { g.fillStyle = k % 2 ? moss : mossHi; g.beginPath(); g.ellipse(xx - w / 2 + k * (w / 5), 940 - h - 300, 18, 9, 0, 0, TAU); g.fill(); }
+          for (let k = 0; k < 4; k++) P.vine(g, xx - w / 2 + R.range(6, w - 6), 940 - h - 296, R.range(60, 200), '#5e9a4a', '#7fc05a', Math.floor(xx) + k);
+        });
+      }
+      // rope bridge between two towers
+      const bx0 = 520 + 75, bx1 = 900 - 55, by = 940 - 380 - 140;
+      g.strokeStyle = '#6a4a2a'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(bx0, by); g.quadraticCurveTo((bx0 + bx1) / 2, by + 60, bx1, by + 10); g.stroke();
+      g.beginPath(); g.moveTo(bx0, by - 26); g.quadraticCurveTo((bx0 + bx1) / 2, by + 30, bx1, by - 16); g.stroke();
+      for (let i = 0; i <= 18; i++) { const t = i / 18, x = bx0 + (bx1 - bx0) * t, y = by + 2 * (1 - t) * t * 60 + t * 10; g.fillStyle = '#8a6438'; g.fillRect(x - 4, y - 3, 8, 6); }
+      // waterfalls from tower tops
+      for (const [x, h] of [[520, 380], [1300, 450]]) P.wrap(W, x, 40, (xx) => {
+        const wg = g.createLinearGradient(0, 940 - h - 290, 0, 940); wg.addColorStop(0, 'rgba(235,250,255,0.9)'); wg.addColorStop(1, 'rgba(235,250,255,0.15)');
+        g.fillStyle = wg; g.fillRect(xx + 30, 940 - h - 290, 18, h + 290);
       });
     }
-    // rope bridge between two towers
-    const bx0 = 520 + 75, bx1 = 900 - 55, by = 940 - 380 - 140;
-    g.strokeStyle = '#6a4a2a'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(bx0, by); g.quadraticCurveTo((bx0 + bx1) / 2, by + 60, bx1, by + 10); g.stroke();
-    g.beginPath(); g.moveTo(bx0, by - 26); g.quadraticCurveTo((bx0 + bx1) / 2, by + 30, bx1, by - 16); g.stroke();
-    for (let i = 0; i <= 18; i++) { const t = i / 18, x = bx0 + (bx1 - bx0) * t, y = by + 2 * (1 - t) * t * 60 + t * 10; g.fillStyle = '#8a6438'; g.fillRect(x - 4, y - 3, 8, 6); }
-    // waterfalls from tower tops
-    for (const [x, h] of [[520, 380], [1300, 450]]) P.wrap(W, x, 40, (xx) => {
-      const wg = g.createLinearGradient(0, 940 - h - 290, 0, 940); wg.addColorStop(0, 'rgba(235,250,255,0.9)'); wg.addColorStop(1, 'rgba(235,250,255,0.15)');
-      g.fillStyle = wg; g.fillRect(xx + 30, 940 - h - 290, 18, h + 290);
-    });
     // cloud bank at the bottom
     for (let x = 0; x < W + 80; x += 60) P.wrap(W, x, 110, (xx) => P.blobCluster(g, xx, 880 + R.range(-25, 15), R.range(60, 90), '#f4f9ff', '#ffffff', Math.floor(xx) + 3, 7));
     g.fillStyle = '#f4f9ff'; g.fillRect(0, 900, W, 40);

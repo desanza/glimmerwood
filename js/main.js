@@ -7,6 +7,7 @@ import { TitleScene, SelectScene, ResultsScene } from './scenes/menus.js';
 import { PlayScene } from './scenes/play.js';
 import { HUDScene } from './scenes/hud.js';
 
+if (/[?&]timing/.test(location.search)) console.log(`@@main start (page ${Math.round(performance.now())})`);
 if (view.isTouch) document.body.classList.add('is-touch');
 input.attach(document.getElementById('touch'));
 input.onFirstGesture = () => sound.unlock();

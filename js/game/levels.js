@@ -150,8 +150,8 @@ function skyRuins() {
   b.put(266, G - 1, 'G');
 
   return {
-    id: 'sky', name: 'Sky Ruins', theme: 'sky', terrain: 'sky', music: 'forest', bg: '#6fb2f2',
-    tip: 'Collect acorns and free the 3 critters. Read the signs to learn Zip’s moves.',
+    id: 'sky', name: 'The Floating Wilds', theme: 'sky', terrain: 'sky', music: 'forest', bg: '#6fb2f2',
+    tip: 'Gather the lost seeds and free the 3 critters. Read the signs to learn Moya’s moves.',
     map: b.rows(),
     signs: [
       { k: 'Run with ← →  ·  Jump with SPACE or ↑\nHold SHIFT to sprint', t: 'Run with the arrows · Jump with the big button' },
@@ -247,10 +247,10 @@ function lanternGroove() {
   b.put(X(128) + 4, G - 1, 'G');
 
   return {
-    id: 'groove', name: 'Lantern Groove', theme: 'festival', terrain: 'festival', bg: '#1a1440',
+    id: 'groove', name: 'The Forgotten Canopy', theme: 'festival', terrain: 'festival', bg: '#1a1440',
     mode: 'music', music: 'groove', songStart: 32, tilesPerBeat: TPB, still: true, padV: PAD_V, cues,
-    tip: 'Zip runs to the beat!  Jump at the arrows, punch at the stars.',
-    tipTouch: 'Zip runs to the beat!  Jump at the arrows, punch at the stars.',
+    tip: 'Moya runs to the beat!  Jump at the arrows, punch at the stars.',
+    tipTouch: 'Moya runs to the beat!  Jump at the arrows, punch at the stars.',
     map: b.rows(), signs: [],
   };
 }
@@ -344,7 +344,7 @@ function kingChase() {
   b.put(367, G - 1, 'G');
 
   return {
-    id: 'chase', name: "King's Chase", theme: 'ruins', terrain: 'ruins', bg: '#f0a070',
+    id: 'chase', name: 'The Hollow Kingdom', theme: 'ruins', terrain: 'ruins', bg: '#f0a070',
     mode: 'chase', music: 'chase', chaseSpeed: 320,
     tip: 'The Gobbler King is right behind you. Hold SHIFT to sprint and don’t stop!',
     tipTouch: 'The Gobbler King is right behind you. Keep running and don’t stop!',
