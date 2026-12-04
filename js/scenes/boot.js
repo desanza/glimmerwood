@@ -52,6 +52,35 @@ function makeUiTextures(scene) {
   c = bake(30, 40, (g) => { g.drawImage(jar, 0, 0, 30, 40); }, S);
   c.ox = 15; c.oy = 20; addTex(scene, 'icon_jar', c);
 
+  // music-level cue markers: jump arrow, punch star, hold-to-glide
+  const badge = (key, col, dark, draw) => {
+    const cc = bake(72, 72, (g) => {
+      g.translate(36, 36);
+      const gl = g.createRadialGradient(0, 0, 8, 0, 0, 36); gl.addColorStop(0, col + 'aa'); gl.addColorStop(1, col + '00');
+      g.fillStyle = gl; g.beginPath(); g.arc(0, 0, 36, 0, TAU); g.fill();
+      g.fillStyle = '#2a1630'; g.beginPath(); g.arc(0, 1.5, 24, 0, TAU); g.fill();
+      const gr = g.createLinearGradient(0, -22, 0, 22); gr.addColorStop(0, col); gr.addColorStop(1, dark);
+      g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 21, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(0, -10, 14, 7, 0, 0, TAU); g.fill();
+      draw(g);
+    }, S);
+    cc.ox = 36; cc.oy = 36; addTex(scene, key, cc);
+  };
+  badge('cue_jump', '#5fe0ff', '#2a8fe0', (g) => {
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#2a1630'; g.lineWidth = 3; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(0, -14); g.lineTo(13, 1); g.lineTo(5, 1); g.lineTo(5, 13); g.lineTo(-5, 13); g.lineTo(-5, 1); g.lineTo(-13, 1); g.closePath(); g.stroke(); g.fill();
+  });
+  badge('cue_punch', '#ff7ab8', '#e0407a', (g) => {
+    g.fillStyle = '#fff6b0'; g.strokeStyle = '#2a1630'; g.lineWidth = 3; g.lineJoin = 'round';
+    g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU - Math.PI / 2, r = i % 2 ? 7 : 16; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    g.closePath(); g.stroke(); g.fill();
+  });
+  badge('cue_glide', '#9cff7a', '#3fae4a', (g) => {
+    g.font = '700 13px "Fredoka", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 3; g.strokeStyle = '#2a1630'; g.strokeText('HOLD', 0, 1); g.fillStyle = '#ffffff'; g.fillText('HOLD', 0, 1);
+  });
+
   // game logo
   c = bake(980, 300, (g) => {
     const word = 'Glimmerwood';

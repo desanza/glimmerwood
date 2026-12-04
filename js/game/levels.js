@@ -15,6 +15,7 @@ function grid(w, h) {
     stone(x0, x1, top, bot = h - 1) { return api.fill(x0, top, x1, bot, 'R'); },
     put(x, y, str) { for (let i = 0; i < str.length; i++) if (str[i] !== ' ' && x + i < w) g[y][x + i] = str[i]; return api; },
     clear(x0, y0, x1, y1) { return api.fill(x0, y0, x1, y1, '.'); },
+    get(x, y) { return x >= 0 && x < w && y >= 0 && y < h ? g[y][x] : '#'; },
     // acorn arc from x0 to x1, standing on row yBase, rising `height` tiles in the middle
     arc(x0, x1, yBase, height, c = 'o') {
       const n = x1 - x0;
@@ -150,6 +151,7 @@ function skyRuins() {
 
   return {
     id: 'sky', name: 'Sky Ruins', theme: 'sky', terrain: 'sky', music: 'forest', bg: '#6fb2f2',
+    tip: 'Collect acorns and free the 3 critters. Read the signs to learn Zip’s moves.',
     map: b.rows(),
     signs: [
       { k: 'Run with ← →  ·  Jump with SPACE\nHold SHIFT to sprint', t: 'Run with the arrows · Jump with the green button' },
@@ -164,76 +166,91 @@ function skyRuins() {
 
 // ---------------------------------------------------------------------------------------------
 // Level 2 · Lantern Groove: a music level. Zip runs by himself in time with the 'groove' song
-// (120 BPM, 3 tiles per beat), so every jump, punch and acorn lands on the beat.
+// (120 BPM, 3 tiles per beat = 288 px/s). Every action sits on a beat, with room to be a little
+// early or late: hazards start 1-2 tiles after the beat point and jumps always have a safe landing.
 function lanternGroove() {
-  const TPB = 3, BARS = 32, X0 = 8, H = 14, G = 10;
-  const W = X0 + BARS * 4 * TPB + 28;
+  const TPB = 3, BARS = 32, X0 = 8, H = 14, G = 10, PAD_V = 1275; // PAD_V: a bounce lasts exactly 2 beats
+  const W = X0 + BARS * 4 * TPB + 30;
   const b = grid(W, H);
+  const cues = [];
   const X = (beat) => X0 + Math.round(beat * TPB);
   b.ground(0, W - 1, G);
   b.put(X0, G - 1, 'P');
 
-  const free = (x, y) => b.rows()[y][x] === '.';
-  const acorn = (beat, row = G - 1) => { const x = X(beat); if (free(x, row)) b.put(x, row, 'o'); };
+  const dot = (x, y) => { if (b.get(x, y) === '.') b.put(x, y, 'o'); };
+  const acorn = (beat) => dot(X(beat), G - 1);
   const run = (bar, half = false) => { for (let i = 0; i < 4; i += half ? 0.5 : 1) acorn(bar * 4 + i); };
-  // acorns along Zip's real jump arc (288 px/s run, full jump) taking off at `beat`
-  const jumpArc = (beat, hold = true) => {
-    for (let t = 0.08; t < (hold ? 0.74 : 0.42); t += 0.11) {
+  // acorns along Zip's real jump arc when taking off on the beat
+  const jumpArc = (beat) => {
+    for (let t = 0.1; t < 0.72; t += 0.125) {
       const up = Math.min(t, 0.41), down = Math.max(0, t - 0.41);
       const h = 965 * up - 0.5 * 2350 * up * up - 0.5 * 3300 * down * down;
-      const x = Math.floor((X(beat) * 48 + 24 + 288 * t) / 48), y = Math.floor((G * 48 - h - 20) / 48);
-      if (y >= 0 && free(x, y)) b.put(x, y, 'o');
+      dot(Math.floor((X(beat) * 48 + 24 + 288 * t) / 48), Math.floor((G * 48 - h - 22) / 48));
     }
   };
-  const gap = (beat, w = 2) => { b.clear(X(beat) + 1, G, X(beat) + w, H - 1); jumpArc(beat); };
-  const enemy = (beat) => b.put(X(beat) + 1, G - 1, 'e');
-  const flyer = (beat) => b.put(X(beat) + 1, G - 1, 'f');
-  const thorns = (beat, w = 2) => { b.put(X(beat) + 1, G - 1, '^'.repeat(w)); jumpArc(beat); };
+  const gap = (beat, w = 2) => { b.clear(X(beat) + 1, G, X(beat) + w, H - 1); jumpArc(beat); cues.push({ beat, type: 'jump' }); };
+  const thorn = (beat) => { b.put(X(beat) + 2, G - 1, '^'); jumpArc(beat); cues.push({ beat, type: 'jump' }); };
+  const enemy = (beat) => { b.put(X(beat) + 2, G - 1, 'e'); cues.push({ beat, type: 'punch' }); };
+  const flyer = (beat) => { b.put(X(beat) + 2, G - 1, 'f'); cues.push({ beat, type: 'punch' }); };
   const cp = (beat) => b.put(X(beat), G - 1, 'C');
-  const pad = (beat, pit = 7) => {
+  const padH = (t) => { const tu = PAD_V / 2350; return t <= tu ? PAD_V * t - 0.5 * 2350 * t * t : (PAD_V * PAD_V) / 4700 - 0.5 * 3300 * (t - tu) * (t - tu); };
+  // bounce pad: launches on the beat, lands 2 beats (6 tiles) later
+  const pad = (beat, pit = 3) => {
     b.put(X(beat), G - 1, 'u');
     b.clear(X(beat) + 2, G, X(beat) + 1 + pit, H - 1);
-    // big arc of acorns over the pit
-    for (let i = 0; i <= 6; i++) { const t = i / 6, x = X(beat) + 1 + Math.round(t * (pit + 1)), y = Math.round(G - 2 - Math.sin(t * Math.PI) * 6); if (free(x, y)) b.put(x, y, 'o'); }
+    for (let i = 1; i <= 5; i++) dot(X(beat) + i, Math.floor((G * 48 - padH((i * 48) / 288) - 22) / 48));
+    cues.push({ beat, type: 'pad' });
+  };
+  // bounce pad + long glide: press and hold jump at the top
+  const glide = (beat, pit = 13) => {
+    b.put(X(beat), G - 1, 'u');
+    b.clear(X(beat) + 2, G, X(beat) + 1 + pit, H - 1);
+    const tu = PAD_V / 2350, top = (PAD_V * PAD_V) / 4700;
+    for (let i = 1; i <= 3; i++) dot(X(beat) + i, Math.floor((G * 48 - padH((i * 48) / 288) - 22) / 48));
+    const xa = X(beat) * 48 + 24 + 288 * tu;
+    for (let d = 40; d < top - 30; d += 26) dot(Math.floor((xa + (d / 115) * 288) / 48), Math.floor((G * 48 - (top - d) - 22) / 48));
+    cues.push({ beat, type: 'pad' });
+    cues.push({ beat: beat + tu * 2, type: 'glide', h: top });
   };
 
-  // bars 0-7 (verse)
+  // bars 0-7: learn the beat
   run(0); run(1);
   gap(8); acorn(10); acorn(11);
   gap(12); gap(14);
   acorn(16); enemy(17); acorn(18); enemy(19);
-  gap(20); enemy(22);
-  acorn(24); thorns(25); acorn(27);
+  gap(20); enemy(22); acorn(23);
+  thorn(24); acorn(26); enemy(27);
   run(7);
   // bars 8-15
   cp(32); acorn(33); acorn(34); acorn(35);
-  gap(36, 3); acorn(38); acorn(39);
+  gap(36, 3); enemy(38); acorn(39);
   pad(40); acorn(43);
-  acorn(44); acorn(45); flyer(46); acorn(47);
-  gap(48); enemy(50);
-  thorns(52); thorns(54);
+  enemy(44); enemy(45); flyer(46); acorn(47);
+  gap(48); enemy(50); acorn(51);
+  thorn(52); thorn(54);
   run(14); run(15, true);
-  // bars 16-23 (chorus)
-  cp(64); pad(66); acorn(69); enemy(71);
-  gap(72); gap(73); gap(74); acorn(75);
-  enemy(76); acorn(77); enemy(78); acorn(79);
-  cp(80); pad(81, 19);
-  for (let i = 0; i < 9; i++) { const x = X(81) + 3 + i * 2, y = G - 8 + Math.round(i * 0.75); if (free(x, y)) b.put(x, y, 'o'); }
-  acorn(89); acorn(90); enemy(91);
-  gap(92, 3); gap(94);
-  // bars 24-31 (final)
-  cp(96); thorns(97); acorn(98); enemy(99);
-  gap(100); pad(103);
-  acorn(106); enemy(107);
-  gap(108); gap(109); gap(110); acorn(111);
-  cp(112); pad(113); acorn(116); gap(118);
+  // bars 16-23: chorus
+  cp(64); pad(65);
+  enemy(68); acorn(69); enemy(70); acorn(71);
+  enemy(72); enemy(73); enemy(74); acorn(75);
+  gap(76); gap(78);
+  cp(80); glide(81);
+  enemy(91); gap(92, 3); gap(94);
+  // bars 24-31: finale
+  cp(96); thorn(97); enemy(99);
+  gap(100); pad(102);
+  acorn(105); enemy(106); enemy(107);
+  gap(108); enemy(110); acorn(111);
+  cp(112); pad(113);
+  enemy(116); gap(118);
   run(30, true); run(31, true);
-  b.put(X(128) + 3, G - 1, 'G');
-  b.put(X(128) - 2, G - 1, 'H');
+  b.put(X(128) + 4, G - 1, 'G');
 
   return {
     id: 'groove', name: 'Lantern Groove', theme: 'festival', terrain: 'festival', bg: '#1a1440',
-    mode: 'music', music: 'groove', songStart: 32, tilesPerBeat: TPB, still: true,
+    mode: 'music', music: 'groove', songStart: 32, tilesPerBeat: TPB, still: true, padV: PAD_V, cues,
+    tip: 'Zip runs to the beat!  Jump at the arrows, punch at the stars.',
+    tipTouch: 'Zip runs to the beat!  Jump at the arrows, punch at the stars.',
     map: b.rows(), signs: [],
   };
 }
@@ -303,6 +320,8 @@ function kingChase() {
   return {
     id: 'chase', name: "King's Chase", theme: 'ruins', terrain: 'ruins', bg: '#f0a070',
     mode: 'chase', music: 'chase', chaseSpeed: 320,
+    tip: 'The Gobbler King is right behind you. Hold SHIFT to sprint and don’t stop!',
+    tipTouch: 'The Gobbler King is right behind you. Keep running and don’t stop!',
     map: b.rows(), signs: [],
   };
 }

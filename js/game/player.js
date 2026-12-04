@@ -26,7 +26,7 @@ export class Player {
     this.x = x; this.y = y; this.vx = 0; this.vy = 0; this.facing = 1;
     this.onGround = false; this.ground = null; this.coyote = 0; this.jumpBuf = 0; this.attackBuf = 0;
     this.jumping = false; this.jumpHeld = false; this.padLaunch = false;
-    this.gliding = false; this.glideAmt = 0;
+    this.gliding = false; this.glideAmt = 0; this.glidePress = false;
     this.wallSliding = false; this.wallDir = 0; this.wallLock = 0;
     this.punchT = -1; this.punchCool = 0; this.punchUp = false; this.punchHits = new Set();
     this.pounding = false; this.poundHang = 0;
@@ -113,12 +113,14 @@ export class Player {
         this.wallLock = PHYS.wallLock; this.jumping = true; this.jumpBuf = 0; this.wallSliding = false; this.gliding = false;
         A.squash = 1.22; this.scene.fx.wallJump(this.x - dir * 14, this.y - 24, dir);
         sound.sfx('walljump');
-      } else if (!this.gliding) {
-        this.gliding = true; this.jumpBuf = 0; this.jumping = false;
+      } else if (!this.gliding && this.jumpHeld && !this.glidePress) {
+        // start gliding, but keep the jump buffer: if we land within it, we still get the jump
+        this.gliding = true; this.glidePress = true; this.jumping = false;
         if (this.vy > 0) this.vy *= 0.35;
         sound.sfx('glide_open');
       }
     }
+    if (!this.jumpHeld) this.glidePress = false;
     if (this.gliding && (!this.jumpHeld || this.onGround || this.wallSliding || this.pounding)) this.gliding = false;
 
     // ---- gravity ----
@@ -237,9 +239,9 @@ export class Player {
 
   // Punch hitbox in world coords (or null when not active)
   punchBox() {
-    if (this.punchT < 0.04 || this.punchT > 0.19) return null;
-    if (this.punchUp) return { x: this.x - 22, y: this.y - 100, w: 44, h: 62 };
-    return { x: this.facing > 0 ? this.x + 2 : this.x - 56, y: this.y - 50, w: 54, h: 40 };
+    if (this.punchT < 0.03 || this.punchT > 0.24) return null;
+    if (this.punchUp) return { x: this.x - 24, y: this.y - 104, w: 48, h: 66 };
+    return { x: this.facing > 0 ? this.x + 2 : this.x - 62, y: this.y - 52, w: 60, h: 44 };
   }
   box() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
 

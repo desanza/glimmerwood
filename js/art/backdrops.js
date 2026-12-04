@@ -180,7 +180,7 @@ function ruinsBackdrop(scene) {
   addTex(scene, 'bg_fg', bake(2400, 760, (g) => {
     const R = new RNG(77);
     for (const cx of [300, 1400]) for (let i = 0; i < 8; i++) P.leafShape(g, cx + R.range(-60, 60), 770, R.range(110, 190), R.range(24, 40), -Math.PI / 2 + R.range(-1, 1), i % 2 ? '#2a1020' : '#3d1a2c');
-    P.pillar(g, 2000, 800, 760, 90, '#2a1020', '#3d1a2c', '#1a0814', 9, true);
+    P.pillar(g, 2000, 800, 190, 90, '#2a1020', '#3d1a2c', '#1a0814', 9, true); // a low stump only: never hide the action
   }, 0.6));
   L.push({ key: 'bg_fg', p: 1.3, py: 1.1, y: -20, w: 2400, h: 760, depth: 900, alpha: 0.96 });
   return { layers: L, motes: { color: 'glowOrange', n: 36 }, leaves: ['leafOrange'], tint: 0xffffff };

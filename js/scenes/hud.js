@@ -47,6 +47,15 @@ export class HUDScene extends Phaser.Scene {
     this.lastToast = null;
     this.shown = { acorns: 0 };
     this.pauseUI = null;
+
+    // level name + tip, shown for a few seconds
+    const def = this.play.def;
+    const tip = (view.isTouch && def.tipTouch) || def.tip || '';
+    const name = txt(this, VIEW_W / 2, 0, def.name, 60, '#ffe36a');
+    const tipTxt = txt(this, VIEW_W / 2, 52, tip, 24, '#ffffff', { font: 'Fredoka', thick: 6, extra: { fontStyle: '700', wordWrap: { width: 900 } } });
+    const banner = this.add.container(0, 200, [name, tipTxt]).setAlpha(0);
+    this.tweens.add({ targets: banner, alpha: 1, y: 215, duration: 350, delay: 250, ease: 'Cubic.easeOut' });
+    this.tweens.add({ targets: banner, alpha: 0, y: 195, duration: 450, delay: 3900, onComplete: () => banner.destroy() });
   }
 
   update(time, delta) {
@@ -86,10 +95,10 @@ export class HUDScene extends Phaser.Scene {
     if (S.toast && S.toast !== this.lastToast) {
       this.lastToast = S.toast;
       const big = S.toast.big;
-      this.toastTxt.setText(S.toast.msg).setAlpha(1).setScale(0.4).setY(big ? 300 : 150).setFontSize(big ? 110 : 44).setStroke('#2a1630', big ? 18 : 9);
+      this.toastTxt.setText(S.toast.msg).setAlpha(1).setScale(0.4).setY(big ? 420 : 150).setFontSize(big ? 110 : 44).setStroke('#2a1630', big ? 18 : 9);
       this.tweens.killTweensOf(this.toastTxt);
       this.tweens.add({ targets: this.toastTxt, scale: 1, duration: big ? 220 : 380, ease: 'Back.easeOut' });
-      this.tweens.add({ targets: this.toastTxt, alpha: 0, y: big ? 270 : 120, delay: big ? 260 : 1100, duration: big ? 220 : 400 });
+      this.tweens.add({ targets: this.toastTxt, alpha: 0, y: big ? 390 : 120, delay: big ? 260 : 1100, duration: big ? 220 : 400 });
     }
   }
 

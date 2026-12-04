@@ -12,7 +12,7 @@ import { sound } from '../game/sound.js';
 import { HeroSprite } from '../game/herotex.js';
 import { Parallax } from './parallax.js';
 import { makeKing } from '../art/king.js';
-import { view, VIEW_W, VIEW_H, addTex, bimg, bsprite, setCamTopLeft } from '../engine/view.js';
+import { view, VIEW_W, VIEW_H, addTex, bake, bimg, bsprite, setCamTopLeft } from '../engine/view.js';
 import { rectsOverlap, clamp, lerp, ease } from '../engine/util.js';
 
 const SUB = 1 / 120;
@@ -59,14 +59,16 @@ export class PlayScene extends Phaser.Scene {
     this.camera.snapTo(this.player.x, this.player.y);
 
     this.state = {
-      acorns: 0, total: this.E.total + this.E.gems.length * 5, jars: 0, jarsTotal: this.E.jars.length,
+      acorns: 0, total: this.E.total + this.E.gems.length * 5 + this.E.enemies.length, jars: 0, jarsTotal: this.E.jars.length,
       time: 0, done: false, chain: 0, lastPick: -9, bump: 0, jarBump: 0, heartBump: 0, toast: null,
     };
     this.hitstopT = 0;
+    this.respawning = false;
     this.deathT = -1;
     this.glideFxT = 0;
 
     this.mx = null;
+    this.cues = [];
     this.chase = null;
     if (def.mode === 'chase') {
       makeKing(this);
@@ -78,9 +80,11 @@ export class PlayScene extends Phaser.Scene {
     if (def.mode === 'music') {
       const info = sound.musicInfo(def.music);
       const bpm = (info && info.bpm) || 120;
-      this.mx = { x0: st.x, ppb: def.tilesPerBeat * T, bps: bpm / 60, b0: def.songStart, hold: def.songStart, clock: def.songStart - 4, beat: def.songStart - 4, count: null, pulse: 0 };
+      const lead = 8; // two bars of count-in the first time, so the tip can be read
+      this.mx = { x0: st.x, ppb: def.tilesPerBeat * T, bps: bpm / 60, b0: def.songStart, hold: def.songStart, clock: def.songStart - lead, beat: def.songStart - lead, count: null, pulse: 0 };
       this.spawnPoint = { x: st.x, y: this.player.y, beat: def.songStart };
-      sound.playMusic(def.music, { fromBeat: def.songStart - 4, fadeIn: 0 });
+      sound.playMusic(def.music, { fromBeat: def.songStart - lead, fadeIn: 0 });
+      this.makeCues(def);
     } else sound.playMusic(def.music || 'forest');
     this.scene.launch('HUD', { play: this });
     this.scene.bringToTop('HUD');
@@ -89,26 +93,36 @@ export class PlayScene extends Phaser.Scene {
     this.applyCamera(0);
   }
 
-  // one sagging string of 8 bulbs per bar; bulbs light up in turn with the beat
+  // one sagging string of 8 bulbs per bar; bulbs light up in turn with the beat.
+  // The string, pole and bulbs are baked into one texture; only the glows are live sprites.
   makeLightStrings(def) {
-    const level = this.level, g = this.add.graphics().setDepth(-6);
-    const barW = def.tilesPerBeat * 4 * T, x0 = level.start.x;
-    const cols = [0xffd84a, 0xff6fb0, 0x7fe0ff, 0x9cff7a];
-    const top = 150;
-    g.lineStyle(3, 0x2a1630, 0.9);
+    const level = this.level;
+    const barW = def.tilesPerBeat * 4 * T, x0 = level.start.x, top = 150;
+    const cols = ['#ffd84a', '#ff6fb0', '#7fe0ff', '#9cff7a'];
+    const tints = [0xffd84a, 0xff6fb0, 0x7fe0ff, 0x9cff7a];
+    const pts = [];
+    for (let i = 0; i < 8; i++) { const u = (i + 0.5) / 8; pts.push({ x: u * barW, y: 2 * (1 - u) * u * 90 }); }
+    const c = bake(barW + 16, 640, (g) => {
+      g.translate(8, 10);
+      g.fillStyle = '#3a2440'; g.fillRect(-4, -6, 8, 630);
+      g.strokeStyle = '#2a1630'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(barW / 2, 90, barW, 0); g.stroke();
+      pts.forEach((pt, i) => {
+        g.fillStyle = cols[i % 4]; g.strokeStyle = '#2a1630'; g.lineWidth = 2;
+        g.beginPath(); g.arc(pt.x, pt.y + 8, 5.5, 0, Math.PI * 2); g.fill(); g.stroke();
+      });
+    }, Math.min(view.artScale, 1.25));
+    c.ox = 8; c.oy = 10;
+    addTex(this, 'lightstring', c);
+    this.bulbBars = [];
     for (let bar = -1; bar < 34; bar++) {
-      const xa = x0 + bar * barW, xb = xa + barW;
-      if (xb < 0 || xa > level.w) continue;
-      const curve = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(xa, top), new Phaser.Math.Vector2((xa + xb) / 2, top + 90), new Phaser.Math.Vector2(xb, top));
-      curve.draw(g, 24);
-      g.fillStyle(0x3a2440, 1); g.fillRect(xa - 4, top - 6, 8, 420);
-      for (let i = 0; i < 8; i++) {
-        const pt = curve.getPoint((i + 0.5) / 8);
-        const glow = bimg(this, pt.x, pt.y + 10, 'glowWhite').setDepth(-5).setBlendMode('ADD').setTint(cols[i % 4]);
-        const bulb = this.add.circle(pt.x, pt.y + 8, 5, cols[i % 4], 1).setDepth(-5).setStrokeStyle(2, 0x2a1630);
-        this.bulbs.push({ glow, bulb, beat: i % 4, half: i >= 4 });
-      }
+      const xa = x0 + bar * barW;
+      if (xa + barW < 0 || xa > level.w) continue;
+      bimg(this, xa, top, 'lightstring').setDepth(-6);
+      const glows = pts.map((pt, i) => bimg(this, xa + pt.x, top + pt.y + 10, 'glowWhite').setDepth(-5).setBlendMode('ADD').setTint(tints[i % 4]).setVisible(false));
+      this.bulbBars.push({ x: xa, w: barW, glows });
     }
+    this.bulbs = this.bulbBars;
   }
 
   makeMotes() {
@@ -136,6 +150,7 @@ export class PlayScene extends Phaser.Scene {
         this.mx.freezeUntil = null;
       }
     }
+    if (this.mx) this.hitstopT = 0;
     if (this.hitstopT > 0) { this.hitstopT -= dt; this.applyCamera(dt); return; }
 
     p.control();
@@ -220,6 +235,18 @@ export class PlayScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------------ music level
+  // markers that show where to jump (arrow), punch (star) and hold to glide
+  makeCues(def) {
+    const M = this.mx, gy = this.player.y;
+    for (const c of def.cues || []) {
+      if (c.type === 'pad') continue;
+      const x = M.x0 + c.beat * M.ppb;
+      const y = c.type === 'glide' ? gy - c.h - 40 : gy - 78;
+      const im = bimg(this, x, y, `cue_${c.type}`).setDepth(29);
+      this.cues.push({ x, y, im, beat: c.beat, passed: false });
+    }
+  }
+
   // advance the beat clock (audio clock when the song is playing, own clock otherwise)
   musicClock(dt) {
     const M = this.mx;
@@ -258,7 +285,7 @@ export class PlayScene extends Phaser.Scene {
 
   musicPost() {
     const M = this.mx, p = this.player;
-    if (!p.autoRun) return;
+    if (!p.autoRun || this.respawning) return;
     const tx = M.x0 + (M.beat - M.b0) * M.ppb;
     if (Math.abs(tx - p.x) < 0.5) return;
     if (this.level.boxFree(tx, p.y, p.w, p.h)) p.x = tx;
@@ -267,7 +294,7 @@ export class PlayScene extends Phaser.Scene {
 
   crash() {
     const p = this.player;
-    if (p.dead) return;
+    if (p.dead || this.respawning) return;
     this.camera.shake(0.6);
     this.fx.hit(p.x + 14, p.y - 24);
     p.hearts -= 1;
@@ -280,7 +307,7 @@ export class PlayScene extends Phaser.Scene {
     const p = this.player, E = this.E, S = this.state, t = this.t;
     const pb = p.box();
     const pk = p.punchBox();
-    const alive = !p.dead && !S.done;
+    const alive = !p.dead && !S.done && !this.respawning;
     const near = (x, y, rx, ry) => Math.abs(x - p.x) < rx && y > pb.y - ry && y < p.y + ry;
 
     // acorns
@@ -346,8 +373,9 @@ export class PlayScene extends Phaser.Scene {
     for (const pd of E.pads) {
       if (pd.t > 0) { pd.t -= dt; if (pd.t <= 0) pd.sprite.setFrame(0); }
       pd.glow.setAlpha(0.55 + 0.25 * Math.sin(t * 4 + pd.x) + (pd.t > 0 ? 0.4 : 0));
-      if (alive && p.vy >= 0 && Math.abs(p.x - pd.x) < 38 && p.y >= pd.y - 34 && p.y <= pd.y + 6) {
-        p.launch(PHYS.pad);
+      const onPad = this.mx ? (p.x >= pd.x - 8 && p.x < pd.x + 40) : Math.abs(p.x - pd.x) < 38;
+      if (alive && p.vy >= 0 && onPad && p.y >= pd.y - 34 && p.y <= pd.y + 6) {
+        p.launch(this.def.padV || PHYS.pad);
         p.y = Math.min(p.y, pd.y - 30);
         pd.t = 0.3; pd.sprite.setFrame(1);
         pd.sprite.setScale(pd.sprite.baseScale * 1.15, pd.sprite.baseScale * 0.7);
@@ -407,13 +435,33 @@ export class PlayScene extends Phaser.Scene {
       }
     }
 
+    // cue markers bob with the beat and pop when Zip reaches them
+    if (this.mx) {
+      const k = this.mx.pulse;
+      for (const c of this.cues) {
+        if (c.passed) { if (p.x < c.x - 200) { c.passed = false; this.tweens.killTweensOf(c.im); c.im.setAlpha(1); } continue; }
+        c.im.setScale(c.im.baseScale * (1 + 0.16 * k));
+        c.im.y = c.y - 6 * k;
+        if (p.x >= c.x - 6) {
+          c.passed = true;
+          this.tweens.add({ targets: c.im, alpha: 0, scale: c.im.baseScale * 1.9, duration: 220 });
+        }
+      }
+    }
+
     // light strings: the bulb for the current beat flashes
     if (this.mx && this.bulbs.length) {
-      const M = this.mx, cur = ((Math.floor(M.beat) % 4) + 4) % 4, k = M.pulse;
-      for (const b of this.bulbs) {
-        const on = b.beat === cur;
-        b.glow.setAlpha(on ? 0.35 + 0.6 * k : 0.12);
-        b.glow.setScale(b.glow.baseScale * (on ? 1 + 0.7 * k : 0.7));
+      const M = this.mx, cur = ((Math.floor(M.beat) % 4) + 4) % 4, k = M.pulse, cx = this.camera.x;
+      for (const bar of this.bulbBars) {
+        const vis = bar.x + bar.w > cx - 80 && bar.x < cx + VIEW_W + 80;
+        for (let i = 0; i < 8; i++) {
+          const gl = bar.glows[i];
+          if (gl.visible !== vis) gl.setVisible(vis);
+          if (!vis) continue;
+          const on = i % 4 === cur;
+          gl.setAlpha(on ? 0.35 + 0.6 * k : 0.12);
+          gl.setScale(gl.baseScale * (on ? 1 + 0.7 * k : 0.7));
+        }
       }
     }
 
@@ -526,7 +574,7 @@ export class PlayScene extends Phaser.Scene {
   // ------------------------------------------------------------------ falling, dying, respawning
   checkFalls(dt) {
     const p = this.player;
-    if (!p.dead && p.y > this.level.h + 140) {
+    if (!p.dead && !this.respawning && p.y > this.level.h + 140) {
       p.hearts -= 1;
       if (p.hearts <= 0) p.die();
       else { sound.sfx('hurt'); this.respawn(false); }
@@ -544,9 +592,13 @@ export class PlayScene extends Phaser.Scene {
   }
 
   respawn(full) {
+    if (this.respawning) return;
+    this.respawning = true;
     const p = this.player, cam = this.cameras.main;
+    p.frozen = true;
     cam.fadeOut(180, 20, 10, 40);
     cam.once('camerafadeoutcomplete', () => {
+      this.respawning = false;
       const hearts = full ? p.maxHearts : p.hearts;
       p.reset(this.spawnPoint.x, this.spawnPoint.y);
       p.hearts = hearts;
