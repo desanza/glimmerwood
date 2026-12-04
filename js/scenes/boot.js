@@ -2,7 +2,7 @@
 import { makeSprites } from '../art/sprites.js';
 import { bake, addTex, view } from '../engine/view.js';
 import { drawHero } from '../art/hero.js';
-import { idlePose } from '../game/herotex.js';
+import { idlePose, actionPose } from '../game/herotex.js';
 import { TAU } from '../engine/util.js';
 
 export class BootScene extends Phaser.Scene {
@@ -80,6 +80,65 @@ function makeUiTextures(scene) {
     g.font = '700 13px "Fredoka", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 3; g.strokeStyle = '#2a1630'; g.strokeText('HOLD', 0, 1); g.fillStyle = '#ffffff'; g.fillText('HOLD', 0, 1);
   });
+
+  // level-select thumbnails
+  const thumb = (key, draw) => {
+    const cc = bake(300, 150, (g) => { g.save(); roundRect(g, 0, 0, 300, 150, 22); g.clip(); draw(g); g.restore(); }, S);
+    cc.ox = 150; cc.oy = 75; addTex(scene, key, cc);
+  };
+  const zip = (g, x, y, sc, pose) => { g.save(); g.translate(x, y); g.scale(sc, sc); g.lineJoin = 'round'; g.lineCap = 'round'; drawHero(g, pose); g.restore(); };
+  const cloud = (g, x, y, r, col = '#ffffff') => { g.fillStyle = col; for (const [dx, dy, k] of [[-1, 0.1, 0.7], [0, -0.2, 1], [1, 0.1, 0.75], [0.3, 0.3, 0.8]]) { g.beginPath(); g.arc(x + dx * r, y + dy * r, r * k, 0, TAU); g.fill(); } };
+  thumb('thumb_sky', (g) => {
+    const sky = g.createLinearGradient(0, 0, 0, 150); sky.addColorStop(0, '#2f78d0'); sky.addColorStop(1, '#b6e0ff');
+    g.fillStyle = sky; g.fillRect(0, 0, 300, 150);
+    g.fillStyle = 'rgba(235,242,255,0.9)'; g.beginPath(); g.arc(236, 44, 30, 0, TAU); g.fill();
+    g.fillStyle = '#9ebfe6'; g.fillRect(196, 70, 44, 80); for (let k = 0; k < 3; k++) g.fillRect(196 + k * 17, 60, 10, 12);
+    cloud(g, 60, 150, 34); cloud(g, 150, 158, 40); cloud(g, 250, 152, 36);
+    g.fillStyle = '#c2b8a6'; g.fillRect(0, 96, 74, 60); g.fillStyle = '#6f6a7c'; for (let y = 108; y < 150; y += 14) g.fillRect(0, y, 74, 2);
+    g.fillStyle = '#97d93f'; for (let x = 4; x < 78; x += 14) { g.beginPath(); g.ellipse(x, 96, 11, 7, 0, 0, TAU); g.fill(); }
+    for (const [x, y] of [[196, 62], [222, 78], [248, 96]]) { g.fillStyle = '#2a1630'; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill(); g.fillStyle = '#ffcf3a'; g.beginPath(); g.arc(x, y, 5, 0, TAU); g.fill(); }
+    zip(g, 140, 92, 0.95, actionPose('glide', 0.2, { expr: 'happy' }));
+  });
+  thumb('thumb_groove', (g) => {
+    const sky = g.createLinearGradient(0, 0, 0, 150); sky.addColorStop(0, '#1a1440'); sky.addColorStop(1, '#6a2a9a');
+    g.fillStyle = sky; g.fillRect(0, 0, 300, 150);
+    g.fillStyle = 'rgba(255,250,235,0.95)'; g.beginPath(); g.arc(246, 40, 24, 0, TAU); g.fill();
+    g.strokeStyle = '#2a1630'; g.lineWidth = 2; g.beginPath(); g.moveTo(-10, 18); g.quadraticCurveTo(150, 70, 310, 14); g.stroke();
+    const cols = ['#ffd84a', '#ff6fb0', '#7fe0ff', '#9cff7a'];
+    for (let i = 0; i < 9; i++) { const u = (i + 0.5) / 9, x = -10 + u * 320, y = 18 + 2 * (1 - u) * u * 52 - u * 4 + 6; g.fillStyle = cols[i % 4] + '55'; g.beginPath(); g.arc(x, y, 11, 0, TAU); g.fill(); g.fillStyle = cols[i % 4]; g.beginPath(); g.arc(x, y, 5, 0, TAU); g.fill(); }
+    const note = (x, y, c, r) => { g.save(); g.translate(x, y); g.rotate(r); g.fillStyle = c; g.strokeStyle = '#2a1630'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(0, 0, 8, 6, -0.4, 0, TAU); g.stroke(); g.fill(); g.beginPath(); g.moveTo(7, -2); g.lineTo(7, -26); g.quadraticCurveTo(18, -22, 17, -12); g.stroke(); g.restore(); };
+    note(196, 92, '#7fe0ff', -0.1); note(236, 76, '#ffd84a', 0.15); note(268, 104, '#ff6fb0', -0.2);
+    g.fillStyle = '#3cb59a'; g.fillRect(0, 128, 300, 30); g.fillStyle = '#8ff0d0'; g.fillRect(0, 128, 300, 4);
+    zip(g, 96, 129, 0.9, actionPose('run', 0.14));
+  });
+  thumb('thumb_chase', (g) => {
+    const sky = g.createLinearGradient(0, 0, 0, 150); sky.addColorStop(0, '#ffb06a'); sky.addColorStop(1, '#8a2a6a');
+    g.fillStyle = sky; g.fillRect(0, 0, 300, 150);
+    g.fillStyle = 'rgba(90,30,80,0.55)'; for (const [x, h] of [[150, 70], [196, 96], [262, 60]]) { g.fillRect(x, 150 - h, 22, h); g.fillRect(x - 3, 150 - h - 6, 28, 8); }
+    g.fillStyle = '#a0623f'; g.fillRect(0, 128, 300, 30); g.fillStyle = '#b3c94a'; g.fillRect(0, 128, 300, 5);
+    // the King peeking in from the left
+    g.save(); g.translate(18, 92);
+    g.lineWidth = 4; g.strokeStyle = '#2a1630';
+    const bg = g.createRadialGradient(-10, -20, 6, 0, 0, 70); bg.addColorStop(0, '#c08aff'); bg.addColorStop(1, '#4a1a98');
+    g.fillStyle = bg; g.beginPath(); g.arc(0, 0, 62, 0, TAU); g.stroke(); g.fill();
+    g.fillStyle = '#6a0f34'; g.beginPath(); g.moveTo(8, 4); g.quadraticCurveTo(50, -8, 62, 6); g.quadraticCurveTo(48, 44, 14, 40); g.closePath(); g.stroke(); g.fill();
+    g.fillStyle = '#fff'; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(16 + k * 11, 4 - k); g.lineTo(21 + k * 11, 15 - k); g.lineTo(26 + k * 11, 3 - k); g.fill(); }
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(22, -28, 15, 0, TAU); g.stroke(); g.fill();
+    g.fillStyle = '#ffcf3a'; g.beginPath(); g.arc(27, -26, 8, 0, TAU); g.fill(); g.fillStyle = '#16102a'; g.beginPath(); g.arc(29, -25, 4, 0, TAU); g.fill();
+    g.lineWidth = 5; g.beginPath(); g.moveTo(6, -46); g.lineTo(38, -36); g.stroke();
+    g.lineWidth = 3.5; g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(-22, -52); g.lineTo(-26, -82); g.lineTo(-8, -66); g.lineTo(4, -90); g.lineTo(14, -66); g.lineTo(30, -80); g.lineTo(28, -52); g.closePath(); g.stroke(); g.fill();
+    g.restore();
+    g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3; g.lineCap = 'round';
+    for (const [x, y, l] of [[120, 70, 34], [104, 96, 26], [130, 112, 30]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y); g.stroke(); }
+    zip(g, 214, 129, 0.9, actionPose('run', 0.05, { expr: 'hurt' }));
+  });
+
+  // a distant bird (two wing strokes)
+  c = bake(40, 20, (g) => {
+    g.strokeStyle = '#3a4f7a'; g.lineWidth = 3; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(4, 6); g.quadraticCurveTo(12, 2, 20, 12); g.quadraticCurveTo(28, 2, 36, 6); g.stroke();
+  }, S);
+  c.ox = 20; c.oy = 10; addTex(scene, 'bird', c);
 
   // game logo
   c = bake(980, 300, (g) => {

@@ -36,6 +36,7 @@ export class HUDScene extends Phaser.Scene {
     pb.fillStyle(0x2a1630, 1); pb.fillRoundedRect(-9, -11, 6, 22, 3); pb.fillRoundedRect(3, -11, 6, 22, 3);
     this.pauseBtn = this.add.container(VIEW_W - 58, 48, [pb]).setSize(64, 64).setInteractive({ useHandCursor: true });
     this.pauseBtn.on('pointerdown', () => { if (!this.paused) this.play.pauseGame(); });
+    if (view.isTouch) this.pauseBtn.setVisible(false); // phones use the bigger on-screen pause button
 
     // beat dots for music levels
     this.dots = [];

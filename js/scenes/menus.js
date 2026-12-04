@@ -85,18 +85,21 @@ export class SelectScene extends Phaser.Scene {
         g.clear();
         g.fillStyle(0x2a1630, 1); g.fillRoundedRect(-170, -190, 340, 390, 34);
         g.fillStyle(hot ? 0xffffff : 0xfff3d6, 1); g.fillRoundedRect(-162, -182, 324, 374, 28);
-        g.fillStyle(info.color, 1); g.fillRoundedRect(-150, -170, 300, 150, 22);
-        g.fillStyle(0xffffff, 0.3); g.fillRoundedRect(-140, -162, 280, 40, 18);
+        g.fillStyle(0x2a1630, 1); g.fillRoundedRect(-154, -174, 308, 158, 26);
       };
       draw(false);
-      const num = txt(this, 0, -96, String(i + 1), 96, '#ffffff');
+      const art = bimg(this, 0, -95, `thumb_${id}`);
+      const badge = this.add.graphics();
+      badge.fillStyle(0x2a1630, 1); badge.fillCircle(-122, -146, 30);
+      badge.fillStyle(info.color, 1); badge.fillCircle(-122, -148, 25);
+      const num = txt(this, -122, -148, String(i + 1), 40, '#ffffff');
       const name = txt(this, 0, 18, L.name, 38, '#2a1630', { stroke: '#ffffff', thick: 0 });
       const blurb = txt(this, 0, 82, info.blurb, 20, '#5a3a5a', { font: 'Fredoka', thick: 0, extra: { fontStyle: '600' } });
       const s = save[id];
       const medal = s ? ['', 'Bronze', 'Silver', 'Gold'][s.medal || 1] : '';
       const best = s ? `${medal} · ${s.acorns}/${s.total} acorns · ${fmtTime(s.time)}` : 'Not played yet';
       const bestTxt = txt(this, 0, 150, best, 19, s ? '#2a7a3a' : '#9a7a9a', { font: 'Fredoka', thick: 0, extra: { fontStyle: '700' } });
-      c.add([g, num, name, blurb, bestTxt]);
+      c.add([g, art, badge, num, name, blurb, bestTxt]);
       c.setSize(340, 390).setInteractive({ useHandCursor: true });
       c.setHot = (hot) => { draw(hot); this.tweens.add({ targets: c, scale: hot ? 1.06 : 1, y: hot ? y - 10 : y, duration: 160, ease: 'Back.easeOut' }); };
       c.pick = () => this.start(id);
@@ -105,7 +108,7 @@ export class SelectScene extends Phaser.Scene {
       cards.push(c);
     });
     this.menu = new Menu(cards, true);
-    const hint = view.isTouch ? 'Tap a level to play' : '← →  choose     SPACE  play     X punch · SHIFT sprint';
+    const hint = view.isTouch ? 'Tap a level to play' : '← →  choose     SPACE  play     F  fullscreen';
     txt(this, VIEW_W / 2, VIEW_H - 50, hint, 24, '#ffffff', { thick: 5 }).setDepth(950);
     const back = button(this, 90, 60, 120, 50, 'Back', () => this.scene.start('Title'), 0xff9ac2).setDepth(960);
     this.back = back;
@@ -141,18 +144,19 @@ export class ResultsScene extends Phaser.Scene {
     storeResult(r.level, r);
 
     const g = this.add.graphics().setDepth(930);
-    g.fillStyle(0x2a1630, 1); g.fillRoundedRect(VIEW_W / 2 - 330, 120, 660, 500, 40);
-    g.fillStyle(0xfff3d6, 1); g.fillRoundedRect(VIEW_W / 2 - 320, 128, 640, 484, 34);
+    g.fillStyle(0x2a1630, 1); g.fillRoundedRect(VIEW_W / 2 - 390, 120, 780, 500, 40);
+    g.fillStyle(0xfff3d6, 1); g.fillRoundedRect(VIEW_W / 2 - 380, 128, 760, 484, 34);
+    g.fillStyle(0xffe9b8, 1); g.fillRoundedRect(VIEW_W / 2 - 360, 190, 250, 300, 28);
     txt(this, VIEW_W / 2, 110, 'Level complete!', 64, '#ffe36a').setDepth(950);
-    this.hero = new HeroSprite(this, 'heroWin', 941, 1.4);
+    this.hero = new HeroSprite(this, 'heroWin', 941, 2.1);
 
     const rows = [
       ['icon_acorn', `${r.acorns} / ${r.total}`, 'acorns'],
       ['icon_jar', `${r.jars} / ${r.jarsTotal}`, 'critters freed'],
       [null, fmtTime(r.time), 'time'],
-    ];
+    ].filter((row) => row[0] !== 'icon_jar' || r.jarsTotal > 0);
     rows.forEach(([icon, val, label], i) => {
-      const y = 250 + i * 78;
+      const y = 240 + i * 78;
       if (icon) { const im = bimg(this, VIEW_W / 2 - 40, y, icon).setDepth(940); im.setScale(im.baseScale * 1.5); }
       else txt(this, VIEW_W / 2 - 40, y, '◷', 40, '#2a1630', { thick: 0 }).setDepth(940);
       const v = txt(this, VIEW_W / 2 + 4, y, val, 44, '#2a1630', { ox: 0, stroke: '#ffffff', thick: 0 }).setDepth(940).setAlpha(0);
@@ -162,7 +166,7 @@ export class ResultsScene extends Phaser.Scene {
 
     const medalName = ['', 'Bronze', 'Silver', 'Gold'][r.medal];
     const medalCol = ['', '#e0965a', '#dfe7f2', '#ffd84a'][r.medal];
-    const m = txt(this, VIEW_W / 2 + 160, 470, `${medalName}!`, 46, medalCol).setDepth(942).setAlpha(0).setRotation(-0.12);
+    const m = txt(this, VIEW_W / 2 + 250, 330, `${medalName}!`, 56, medalCol).setDepth(942).setAlpha(0).setRotation(-0.12);
     this.tweens.add({ targets: m, alpha: 1, scale: { from: 2.2, to: 1 }, delay: 1250, duration: 380, ease: 'Back.easeOut', onStart: () => sound.sfx('medal') });
 
     const idx = LEVEL_ORDER.indexOf(r.level);
@@ -188,7 +192,7 @@ export class ResultsScene extends Phaser.Scene {
     this.t += dt;
     this.px.update(0, 0, this.t);
     const hop = Math.abs(Math.sin(this.t * 4)) * 26;
-    this.hero.draw(idlePose(this.t, { state: hop > 6 ? 'jump' : 'win', expr: 'happy', squash: hop < 4 ? 0.9 : 1.05 }), VIEW_W / 2 - 200, 470 - hop);
+    this.hero.draw(idlePose(this.t, { state: hop > 6 ? 'jump' : 'win', expr: 'happy', squash: hop < 4 ? 0.9 : 1.05 }), VIEW_W / 2 - 235, 452 - hop);
     if (!this.leaving) this.menu.update();
   }
 }

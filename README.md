@@ -4,7 +4,15 @@ A colourful 2D platformer that runs in the browser. Zip, a flying squirrel in av
 runs, bounces, glides and wall-jumps across floating sky ruins, collects golden acorns and frees
 critters trapped in jars.
 
-**Play:** open the Netlify link (works on desktop and on phones in landscape).
+**Play it: https://glimmerwood-zip.netlify.app** (desktop, or a phone held sideways)
+
+![Zip gliding over the sky ruins](og-image.jpg)
+
+## Levels
+
+1. **Sky Ruins**: learn Zip's moves: bounce pads, gliding, wall-jumps, punching, a ground pound and three hidden critter jars.
+2. **Lantern Groove**: a music level. Zip runs by himself in time with the song; jump at the arrows and punch at the stars, on the beat.
+3. **King's Chase**: the giant Gobbler King chases Zip through crumbling sunset ruins while the screen scrolls on its own.
 
 ## Controls
 
@@ -12,12 +20,13 @@ critters trapped in jars.
 |---|---|---|
 | Run | ← → or A D | stick / d-pad |
 | Sprint | Shift (hold) | bumpers / triggers |
-| Jump | Space, Z or K | A |
+| Jump | Space, ↑, W, Z or K | A |
 | Glide | press jump again in the air and **hold** | A |
 | Wall-jump | jump into a wall, then jump again | A |
 | Punch | X, J or C (hold ↑ to punch upward) | X / B |
 | Ground pound | hold ↓ + punch in the air | |
 | Pause | Esc or P | Start |
+| Fullscreen | F | |
 
 On phones the game shows on-screen buttons.
 

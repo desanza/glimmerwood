@@ -26,4 +26,11 @@ const game = new Phaser.Game({
   scene: [BootScene, TitleScene, SelectScene, PlayScene, HUDScene, ResultsScene],
 });
 game.events.on('prestep', () => input.poll());
+
+// F toggles fullscreen (the whole page, so the touch buttons stay on top)
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyF' || e.repeat) return;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(() => {});
+});
 window.__game = game;

@@ -154,7 +154,7 @@ function skyRuins() {
     tip: 'Collect acorns and free the 3 critters. Read the signs to learn Zip’s moves.',
     map: b.rows(),
     signs: [
-      { k: 'Run with ← →  ·  Jump with SPACE\nHold SHIFT to sprint', t: 'Run with the arrows · Jump with the green button' },
+      { k: 'Run with ← →  ·  Jump with SPACE or ↑\nHold SHIFT to sprint', t: 'Run with the arrows · Jump with the big button' },
       { k: 'Blue pads launch you sky-high!', t: 'Blue pads launch you sky-high!' },
       { k: 'In the air, press JUMP again and HOLD it to glide', t: 'In the air, tap JUMP again and HOLD it to glide' },
       { k: 'Jump into a wall, then jump again to wall-jump up!', t: 'Jump into a wall, then jump again to wall-jump up!' },
@@ -259,8 +259,9 @@ function lanternGroove() {
 // Level 3 · King's Chase: the Gobbler King chases Zip through sunset ruins; the screen scrolls
 // on its own, so keep running!
 function kingChase() {
-  const W = 266, H = 18, G = 13;
+  const W = 380, H = 18, G = 13;
   const b = grid(W, H);
+  const hop = (x0) => { for (let i = 0; i <= 6; i++) b.put(x0 + i, Math.round(G - 3 - Math.sin((i / 6) * Math.PI) * 6), 'o'); };
   b.ground(0, 23, G);
   b.put(12, G - 1, 'P');
   b.put(15, G - 1, 'oooooo');
@@ -309,13 +310,38 @@ function kingChase() {
   b.stone(209, 213, G, G + 1).put(212, G - 1, 'u');
   for (let i = 0; i <= 6; i++) { const x = 213 + i, y = Math.round(G - 3 - Math.sin((i / 6) * Math.PI) * 6); b.put(x, y, 'o'); }
   b.put(210, G - 1, 'C');
-  // home stretch
-  b.ground(220, W - 1, G);
+  // --- part two: the King gets angrier ---
+  b.ground(220, 236, G);
   b.put(224, G - 1, 'H');
-  b.put(228, G - 1, 'e').put(230, G - 1, 'oooo');
-  b.arc(234, 239, G - 2, 3); b.clear(235, G, 238, H - 1);
-  b.put(242, G - 1, 'oooooo');
-  b.put(254, G - 1, 'G');
+  b.put(227, G - 1, 'e'); b.put(231, G - 1, '^^'); b.arc(229, 234, G - 2, 3);
+  // long crumbling bridge with whirlies overhead
+  b.put(237, G, 'XXXXXXXXXXXXXX'); b.put(237, G - 2, 'o.o.o.o.o.o.o.');
+  b.put(242, G - 5, 'f'); b.put(248, G - 5, 'f');
+  b.ground(251, 263, G);
+  b.put(253, G - 1, 'C');
+  b.put(256, G - 1, 'e'); b.put(258, G - 1, 'ooo');
+  // bounce up the tower, then glide over the big gap
+  b.put(262, G - 1, 'u'); b.line(262, G - 3, 262, G - 7, 1);
+  b.stone(264, 268, G - 7);
+  b.put(265, G - 8, 'oo*');
+  b.line(270, G - 8, 286, G - 2, 2);
+  b.ground(287, 310, G);
+  b.put(289, G - 1, 'C');
+  // second tunnel: two monsters to punch through
+  b.stone(294, 304, 0, G - 3);
+  b.put(292, G - 1, 'oo'); b.put(297, G - 1, 'e'); b.put(301, G - 1, 'e'); b.put(303, G - 1, 'oo');
+  b.put(306, G - 1, 'ooo');
+  // last pad hops
+  b.put(310, G - 1, 'u'); hop(311);
+  b.stone(318, 322, G, G + 1).put(321, G - 1, 'u'); hop(322);
+  // home stretch
+  b.ground(329, W - 1, G);
+  b.put(331, G - 1, 'H');
+  b.put(335, G - 1, 'e').put(339, G - 1, 'h');
+  b.put(342, G - 1, 'oooo');
+  b.arc(347, 352, G - 2, 3); b.clear(348, G, 351, H - 1);
+  b.put(355, G - 1, 'oooooo');
+  b.put(367, G - 1, 'G');
 
   return {
     id: 'chase', name: "King's Chase", theme: 'ruins', terrain: 'ruins', bg: '#f0a070',

@@ -12,7 +12,7 @@ import { sound } from '../game/sound.js';
 import { HeroSprite } from '../game/herotex.js';
 import { Parallax } from './parallax.js';
 import { makeKing } from '../art/king.js';
-import { view, VIEW_W, VIEW_H, addTex, bake, bimg, bsprite, setCamTopLeft } from '../engine/view.js';
+import { view, VIEW_W, VIEW_H, addTex, bake, bimg, bsprite, setCamTopLeft, texMeta } from '../engine/view.js';
 import { rectsOverlap, clamp, lerp, ease } from '../engine/util.js';
 
 const SUB = 1 / 120;
@@ -33,7 +33,8 @@ export class PlayScene extends Phaser.Scene {
     cam.setBackgroundColor(def.bg || '#6fb2f2');
 
     // scenery
-    this.parallax = new Parallax(this, makeBackdrop(this, def.theme), level.h - VIEW_H);
+    const backdrop = makeBackdrop(this, def.theme);
+    this.parallax = new Parallax(this, backdrop, level.h - VIEW_H);
     const chunks = bakeTerrain(level, def.terrain || def.theme, view.artScale);
     chunks.forEach((ch, i) => {
       const key = `terrain${i}`;
@@ -41,6 +42,7 @@ export class PlayScene extends Phaser.Scene {
       this.add.image(ch.x, ch.y, key).setOrigin(0, 0).setScale(1 / ch.canvas.s).setDepth(10);
     });
     this.makeMotes();
+    this.makeAmbient(def, backdrop);
     this.bulbs = [];
     if (def.mode === 'music') this.makeLightStrings(def);
 
@@ -89,7 +91,8 @@ export class PlayScene extends Phaser.Scene {
     this.scene.launch('HUD', { play: this });
     this.scene.bringToTop('HUD');
     cam.fadeIn(450, 20, 10, 40);
-    this.events.once('shutdown', () => { sound.loop('glide', false); sound.loop('wallslide', false); });
+    document.body.classList.add('in-game');
+    this.events.once('shutdown', () => { sound.loop('glide', false); sound.loop('wallslide', false); document.body.classList.remove('in-game'); });
     this.applyCamera(0);
   }
 
@@ -125,6 +128,25 @@ export class PlayScene extends Phaser.Scene {
     this.bulbs = this.bulbBars;
   }
 
+  // drifting leaves in front, a few birds far away (sky levels)
+  makeAmbient(def, backdrop) {
+    const key = (backdrop.leaves && backdrop.leaves[0]) || 'leafGreen';
+    const k = 1 / texMeta(key).s;
+    this.leafEm = this.add.particles(0, 0, key, {
+      x: { min: 100, max: VIEW_W + 500 }, y: -30, lifespan: 7500,
+      speedX: { min: -120, max: -50 }, speedY: { min: 60, max: 120 },
+      rotate: { start: 0, end: 540 }, scale: { start: k * 1.1, end: k * 0.9 }, alpha: { start: 0.95, end: 0.7 },
+      frequency: view.lowFx ? 1100 : 520, quantity: 1,
+    }).setDepth(72);
+    this.birds = [];
+    if (def.theme === 'sky') {
+      for (let i = 0; i < 5; i++) {
+        const im = bimg(this, 0, 0, 'bird').setDepth(-80).setAlpha(0.8);
+        this.birds.push({ im, x: Math.random() * (VIEW_W + 200), y: 90 + Math.random() * 190, sp: 26 + Math.random() * 22, ph: Math.random() * 6, s: 0.55 + Math.random() * 0.6 });
+      }
+    }
+  }
+
   makeMotes() {
     this.motes = [];
     const n = view.lowFx ? 14 : 28;
@@ -154,6 +176,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.hitstopT > 0) { this.hitstopT -= dt; this.applyCamera(dt); return; }
 
     p.control();
+    if (this.chase && view.isTouch) p.sprint = true; // no sprint button on phones
     if (this.mx) this.musicPre();
     let left = dt;
     while (left > 1e-6) {
@@ -222,6 +245,13 @@ export class PlayScene extends Phaser.Scene {
       const sy = (((m.y - cy * (m.p - 1) * 0.5) % VIEW_H) + VIEW_H) % VIEW_H;
       m.im.setPosition(cx + sx + Math.sin(this.t * 1.3 + m.ph) * 12, cy + sy);
       m.im.setAlpha(0.35 + 0.35 * Math.sin(this.t * 2 + m.ph));
+    }
+    if (this.leafEm) this.leafEm.setPosition(cx, cy);
+    for (const b of this.birds) {
+      b.x -= b.sp * dt;
+      const sx = (((b.x - cx * 0.08) % (VIEW_W + 200)) + VIEW_W + 200) % (VIEW_W + 200) - 100;
+      b.im.setPosition(cx + sx, cy + b.y + Math.sin(this.t * 0.8 + b.ph) * 10);
+      b.im.setScale(b.im.baseScale * b.s, b.im.baseScale * b.s * (0.55 + 0.45 * Math.sin(this.t * 7 + b.ph)));
     }
     // things that live in screen space: flying pickups heading to the HUD
     for (let i = this.flyers.length - 1; i >= 0; i--) {

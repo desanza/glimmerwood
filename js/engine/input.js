@@ -5,7 +5,7 @@ const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'sprint', 'pau
 const KEYMAP = {
   ArrowLeft: ['left'], KeyA: ['left'],
   ArrowRight: ['right'], KeyD: ['right'],
-  ArrowUp: ['up'], KeyW: ['up'],
+  ArrowUp: ['up', 'jump'], KeyW: ['up', 'jump'],
   ArrowDown: ['down'], KeyS: ['down'],
   Space: ['jump', 'confirm'], KeyZ: ['jump'], KeyK: ['jump'],
   KeyX: ['attack'], KeyJ: ['attack'], KeyC: ['attack'],

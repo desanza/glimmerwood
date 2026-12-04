@@ -34,3 +34,17 @@ export function idlePose(t, extra = {}) {
     blink: (t % 3.7) < 0.12 ? 1 : 0, expr: 'smile', punch: -1, glide: 0, lookY: 0, tail, ...extra,
   };
 }
+
+// A running or gliding pose (for thumbnails and menus).
+export function actionPose(state, t = 0.3, extra = {}) {
+  const tail = [];
+  for (let i = 0; i < 9; i++) {
+    const u = i / 8;
+    if (state === 'glide') tail.push({ x: -11 - u * 42, y: -20 + u * 2 + Math.sin(u * 5 - t * 10) * 3 * u });
+    else tail.push({ x: -9 - u * 40, y: -15 - u * 12 + Math.sin(u * 4 - t * 14) * 4 * u });
+  }
+  return {
+    facing: 1, state, time: t, runPhase: t * 22, speedK: 1.2, squash: 1, lean: state === 'run' ? 0.14 : 0, bob: 0, blink: 0,
+    expr: 'open', punch: -1, glide: state === 'glide' ? 1 : 0, lookY: 0, sprint: state === 'run', tail, ...extra,
+  };
+}
