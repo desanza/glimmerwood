@@ -13,7 +13,7 @@ seeds and frees critters trapped in jars.
 1. **The Floating Wilds**: learn Moya's moves: bounce pads, gliding, wall-jumps, punching, a ground pound and three hidden critter jars.
 2. **The Forgotten Canopy**: a music level. Moya runs automatically in time with the song; jump at the arrows and punch at the stars, on the beat.
 3. **The Hollow Kingdom**: the giant Gobbler King chases Moya through crumbling sunset ruins while the screen scrolls on its own.
-4. **The Sunken Coast**: shown on the world map as "coming soon".
+4. **The Sunken Coast**: an underwater swim through drowned temples: hold jump to rise, let go to sink, dodge urchins and jellyfish, punch through a cracked wall.
 
 The start-up menu has world select, settings (music and sound volume, graphics quality, fullscreen,
 mute, controls), a local leaderboard and a quit dialog.
@@ -29,6 +29,7 @@ mute, controls), a local leaderboard and a quit dialog.
 | Wall-jump | jump into a wall, then jump again | A |
 | Punch | X, J or C (hold ↑ to punch upward) | X / B |
 | Ground pound | hold ↓ + punch in the air | |
+| Swim (world 4) | hold jump to rise, let go to sink, ← → to steer | A, stick |
 | Pause | Esc or P | Start |
 | Fullscreen | F | |
 
@@ -39,9 +40,11 @@ On phones the game shows on-screen buttons.
 - [Phaser 3](https://phaser.io) (MIT) for rendering, with hand-written platformer physics:
   acceleration curves, coyote time, jump buffering, variable jump height, glide, wall-slide and
   corner correction.
-- **All art is made in code** at start-up: the sunset menu vista, stone logo and carved-wood UI are
-  painted with Canvas 2D; characters and props are small 3D models built and lit with
-  [three.js](https://threejs.org) (MIT). No image files.
+- **All art is made in code** at start-up, with no image or model files. Moya, the monsters, the
+  pickups, the ground and platforms, and the floating islands in the background are 3D models built
+  from code and lit with [three.js](https://threejs.org) (MIT), then rendered into the sprites and
+  layers the 2D game scrolls ("pre-rendered 3D"). Moya herself is posed and re-rendered every frame.
+  The sunset menu vista, stone logo and carved-wood UI are painted with Canvas 2D.
 - **All sound and music are synthesised in code** with the Web Audio API.
 - Fonts: Lilita One, Bree Serif, Nunito and Fredoka (SIL Open Font License, see `assets/fonts/LICENSES.txt`).
 

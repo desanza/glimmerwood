@@ -65,10 +65,11 @@ export class PlayScene extends Phaser.Scene {
     const st = level.start;
     this.player = new Player(this, st.x, (st.ty + 1) * T);
     this.spawnPoint = { x: this.player.x, y: this.player.y };
+    this.player.swim = def.mode === 'swim';
     this.hero = new HeroSprite(this, 'hero', 40);
     this.flyers = [];
     // light the 3D hero to match the level, and tint baked 3D objects in dim levels
-    const MOOD = { sky: [0xfff0d8, 0xbfe2ff, 1, 0xffffff], ruins: [0xffd2a0, 0xffb0c8, 1, 0xffe6d2], festival: [0xb9c6ff, 0xff8ae0, 0.82, 0xb6b4f0] }[def.theme] || [0xfff0d8, 0xbfe2ff, 1, 0xffffff];
+    const MOOD = { sky: [0xfff0d8, 0xbfe2ff, 1, 0xffffff], ruins: [0xffd2a0, 0xffb0c8, 1, 0xffe6d2], festival: [0xb9c6ff, 0xff8ae0, 0.82, 0xb6b4f0], coast: [0xd0f8ff, 0x7fe6ff, 0.95, 0xcfeef6] }[def.theme] || [0xfff0d8, 0xbfe2ff, 1, 0xffffff];
     hero3d.setMood(MOOD[0], MOOD[1], MOOD[2]);
     if (MOOD[3] !== 0xffffff) {
       const E = this.E, tint = (o) => o && o.setTint && o.setTint(MOOD[3]);
@@ -99,7 +100,9 @@ export class PlayScene extends Phaser.Scene {
 
     // camera
     this.camera = new Camera();
-    this.camera.bounds = { x: 0, y: -260, w: level.w, h: level.h + 320 };
+    this.camera.bounds = def.mode === 'swim' ? { x: 0, y: 0, w: level.w, h: level.h } : { x: 0, y: -260, w: level.w, h: level.h + 320 };
+    // under water the camera follows Moya all the time (she is never "standing on a platform")
+    this.camTarget = def.mode === 'swim' ? Object.create(this.player, { onGround: { get: () => true } }) : this.player;
     this.camera.snapTo(this.player.x, this.player.y);
 
     this.state = {
@@ -130,6 +133,14 @@ export class PlayScene extends Phaser.Scene {
       sound.playMusic(def.music, { fromBeat: def.songStart - lead, fadeIn: 0 });
       this.makeCues(def);
     } else sound.playMusic(def.music || 'forest');
+    this.water = null;
+    if (def.theme === 'coast') {
+      if (!this.textures.exists('watertint')) {
+        const wt = bake(64, 90, (g) => { const gr = g.createLinearGradient(0, 0, 0, 90); gr.addColorStop(0, 'rgba(120,236,236,0.10)'); gr.addColorStop(0.5, 'rgba(30,150,200,0.16)'); gr.addColorStop(1, 'rgba(8,50,110,0.34)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 90); }, 1);
+        addTex(this, 'watertint', wt);
+      }
+      this.water = this.add.image(0, 0, 'watertint').setOrigin(0, 0).setDepth(980).setDisplaySize(VIEW_W + 4, VIEW_H + 4);
+    }
     this.scene.launch('HUD', { play: this });
     this.scene.bringToTop('HUD');
     cam.fadeIn(450, 20, 10, 40);
@@ -175,6 +186,14 @@ export class PlayScene extends Phaser.Scene {
   makeAmbient(def, backdrop) {
     const key = (backdrop.leaves && backdrop.leaves[0]) || 'leafGreen';
     const k = 1 / texMeta(key).s;
+    if (def.theme === 'coast') {
+      this.leafEm = this.add.particles(0, 0, 'ring', {
+        x: { min: 0, max: VIEW_W }, y: VIEW_H + 20, lifespan: 6500, speedX: { min: -18, max: 18 }, speedY: { min: -150, max: -70 },
+        scale: { start: k * 0.1, end: k * 0.3 }, alpha: { start: 0.75, end: 0 }, frequency: view.lowFx ? 420 : 200, quantity: 1,
+      }).setDepth(72);
+      this.birds = [];
+      return;
+    }
     this.leafEm = this.add.particles(0, 0, key, {
       x: { min: 100, max: VIEW_W + 500 }, y: -30, lifespan: 7500,
       speedX: { min: -120, max: -50 }, speedY: { min: 60, max: 120 },
@@ -298,7 +317,7 @@ export class PlayScene extends Phaser.Scene {
 
   applyCamera(dt) {
     const p = this.player, c = this.camera;
-    if (dt > 0) c.update(dt, p);
+    if (dt > 0) c.update(dt, this.camTarget || p);
     if (this.chase) { c.x = this.chase.x; c.clampToBounds(); }
     const cx = c.viewX(view.zoom), cy = c.viewY(view.zoom);
     setCamTopLeft(this.cameras.main, cx, cy);
@@ -312,6 +331,7 @@ export class PlayScene extends Phaser.Scene {
     }
     if (this.leafEm) this.leafEm.setPosition(cx, cy);
     if (this.vignette) this.vignette.setPosition(cx - 2, cy - 2);
+    if (this.water) this.water.setPosition(cx - 2, cy - 2);
     for (const b of this.birds) {
       b.x -= b.sp * dt;
       const sx = (((b.x - cx * 0.08) % (VIEW_W + 200)) + VIEW_W + 200) % (VIEW_W + 200) - 100;
@@ -459,7 +479,7 @@ export class PlayScene extends Phaser.Scene {
         if (p.pounding) this.hitEnemy(e, 'pound', p.facing);
         else if (p.vy > 0 && prevFeet <= eb.y + 14 && !e.spiky) {
           this.hitEnemy(e, 'stomp', p.facing);
-          p.launch(input.down.jump ? PHYS.stompHold : PHYS.stomp);
+          p.launch(p.swim ? 300 : input.down.jump ? PHYS.stompHold : PHYS.stomp);
         } else if (p.hurt(e.x)) { this.camera.shake(0.45); this.fx.hit(p.x, p.y - 24); this.hitstopT = 0.06; }
       }
     }

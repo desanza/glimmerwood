@@ -7,6 +7,7 @@ import { islandsImage, PALETTES } from '../art3d/scenery3d.js';
 
 const DAYLIGHT = { key: 0xfff0d8, keyI: 2.4, dir: [-600, 900, 700], sky: 0xcfe6ff, ground: 0x7a8aa8, hemiI: 0.95 };
 const DUSKLIGHT = { key: 0xffc08a, keyI: 2.6, dir: [-300, 420, 800], sky: 0xffa8a0, ground: 0x5a3050, hemiI: 0.9 };
+const SEALIGHT = { key: 0xc8f6ff, keyI: 2.2, dir: [-200, 1000, 500], sky: 0x7fd8e8, ground: 0x12405a, hemiI: 1.0 };
 const NIGHTLIGHT = { key: 0xa8b8ff, keyI: 1.7, dir: [520, 800, 620], sky: 0x6a5ad8, ground: 0x1a1440, hemiI: 0.95 };
 
 const W = 1600;
@@ -78,6 +79,7 @@ function buildBackdrop(scene, theme) {
   if (theme === 'sky') return skyBackdrop(scene);
   if (theme === 'ruins') return ruinsBackdrop(scene);
   if (theme === 'festival') return festivalBackdrop(scene);
+  if (theme === 'coast') return coastBackdrop(scene);
   return forestBackdrop(scene);
 }
 
@@ -444,4 +446,54 @@ function skyBackdrop(scene) {
   L.push({ key: 'bg_fg', p: 1.32, py: 1.15, y: -20, w: 2400, h: 760, depth: 900, alpha: 1 });
 
   return { layers: L, motes: { color: 'glowGold', n: 34 }, leaves: ['leafGreen'], tint: 0xffffff };
+}
+
+// ---------- Sunken Coast: under a turquoise tide ----------
+function coastBackdrop(scene) {
+  const L = [];
+  addTex(scene, 'bg_sky', bake(1280, 720, (g) => {
+    const gr = g.createLinearGradient(0, 0, 0, 720);
+    gr.addColorStop(0, '#8ff0ea'); gr.addColorStop(0.18, '#3fc4d8'); gr.addColorStop(0.55, '#1c7fae'); gr.addColorStop(1, '#0c3566');
+    g.fillStyle = gr; g.fillRect(0, 0, 1280, 720);
+    // bright rippled surface light at the top
+    const R = new RNG(5);
+    for (let i = 0; i < 26; i++) P.softEllipse(g, R.range(0, 1280), R.range(-10, 70), R.range(60, 200), R.range(10, 26), '#f4fffb', R.range(0.18, 0.4));
+    for (let i = 0; i < 14; i++) P.softEllipse(g, R.range(0, 1280), R.range(200, 640), R.range(120, 300), R.range(50, 110), i % 2 ? '#2a9ac4' : '#145c8c', 0.22);
+  }, 0.5));
+  L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+
+  addTex(scene, 'bg_far', bake(W, 640, (g) => {
+    const far3 = islandsImage(W, 640, 0.6, {
+      seed: 35, palette: PALETTES.sea, light: SEALIGHT, tint: [24, 110, 160, 0.56],
+      islands: [[200, 330, 120, { towers: 3, trees: 1 }], [640, 380, 150, { towers: 4, trees: 2, arch: 0.4 }], [1090, 300, 110, { towers: 2, trees: 2 }], [1420, 400, 130, { towers: 3, trees: 1 }]],
+    });
+    if (far3) g.drawImage(far3, 0, 0, W, 640);
+    const hills = P.ridge(W, 520, 50, 9, [1, 2, 5]);
+    P.fillRidge(g, hills, 640, 'rgba(14,74,110,0.85)');
+  }, 0.6));
+  L.push({ key: 'bg_far', p: 0.06, py: 0.05, y: 90, w: W, h: 640, depth: -90 });
+
+  addTex(scene, 'bg_ray', bake(260, 900, (g) => P.lightRay(g, 260, 900, '#d8fff6'), 0.5));
+  L.push({ key: 'bg_ray', ray: true, p: 0.12, items: [{ x: 140, r: -0.22, a: 0.34 }, { x: 430, r: -0.12, a: 0.26 }, { x: 760, r: -0.2, a: 0.3 }, { x: 1080, r: -0.1, a: 0.22 }, { x: 1400, r: -0.24, a: 0.28 }], y: -200, depth: -85 });
+
+  addTex(scene, 'bg_mid', bake(W, 940, (g) => {
+    const mid3 = islandsImage(W, 940, 0.8, {
+      seed: 39, palette: PALETTES.sea, light: SEALIGHT, tint: [20, 96, 140, 0.34],
+      islands: [[260, 600, 190, { towers: 4, trees: 3, arch: -0.4 }], [820, 500, 220, { towers: 4, trees: 3 }], [1320, 660, 180, { towers: 3, trees: 3, arch: 0.4 }]],
+    });
+    if (mid3) g.drawImage(mid3, 0, 0, W, 940);
+    const R = new RNG(7);
+    // tall kelp strands swaying up from below
+    for (let i = 0; i < 26; i++) { const x = R.range(0, W), h = R.range(180, 520); P.wrap(W, x, 40, (xx) => { g.strokeStyle = i % 2 ? 'rgba(20,110,110,0.75)' : 'rgba(30,140,120,0.7)'; g.lineWidth = R.range(6, 12); g.lineCap = 'round'; g.beginPath(); g.moveTo(xx, 940); g.bezierCurveTo(xx + 40, 940 - h * 0.35, xx - 40, 940 - h * 0.7, xx + R.range(-20, 20), 940 - h); g.stroke(); }); }
+    const fog = g.createLinearGradient(0, 560, 0, 940); fog.addColorStop(0, rgba('#0f4a78', 0)); fog.addColorStop(1, rgba('#0f4a78', 0.6));
+    g.fillStyle = fog; g.fillRect(0, 560, W, 380);
+  }, 0.8));
+  L.push({ key: 'bg_mid', p: 0.3, py: 0.16, y: -150, w: W, h: 940, depth: -70 });
+
+  addTex(scene, 'bg_fg', bake(2400, 760, (g) => {
+    const R = new RNG(11);
+    for (const cx of [260, 1250, 2050]) for (let i = 0; i < 9; i++) { g.strokeStyle = i % 2 ? '#0b3a4e' : '#0f4a5a'; g.lineWidth = R.range(14, 26); g.lineCap = 'round'; const x = cx + R.range(-90, 90), h = R.range(160, 330); g.beginPath(); g.moveTo(x, 780); g.bezierCurveTo(x + 50, 780 - h * 0.4, x - 50, 780 - h * 0.75, x + R.range(-30, 30), 780 - h); g.stroke(); }
+  }, 0.6));
+  L.push({ key: 'bg_fg', p: 1.3, py: 1.1, y: -20, w: 2400, h: 760, depth: 900, alpha: 0.95 });
+  return { layers: L, motes: { color: 'glowCyan', n: 40 }, leaves: ['ring'], tint: 0xffffff };
 }

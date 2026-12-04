@@ -23,8 +23,10 @@ export class FX {
     this.ring = mk('ring', { lifespan: 380, speed: 0, scale: { start: 0.3, end: 2.4 }, alpha: { start: 0.9, end: 0 }, blendMode: 'ADD' }, 58);
     this.flash = mk('glowWhite', { lifespan: 200, speed: 0, scale: { start: 0.8, end: 2.6 }, alpha: { start: 1, end: 0 }, blendMode: 'ADD' }, 63);
     this.trail = mk('glowCyan', { lifespan: 320, speed: 0, scale: { start: 0.42, end: 0 }, alpha: { start: 0.55, end: 0 }, blendMode: 'ADD' }, 38);
+    this.bub = mk('ring', { lifespan: { min: 700, max: 1500 }, speedX: { min: -30, max: 30 }, speedY: { min: -150, max: -70 }, scale: { start: 0.1, end: 0.26 }, alpha: { start: 0.9, end: 0 } }, 62);
     this.leaf = mk('leafGreen', { lifespan: 1400, speed: { min: 40, max: 160 }, angle: { min: 200, max: 340 }, gravityY: 220, rotate: { min: 0, max: 360 }, scale: { start: 1, end: 0.8 }, alpha: { start: 1, end: 0 } }, 62);
   }
+  bubbles(x, y, n = 3) { this.bub.explode(n, x, y); }
   jumpDust(x, y) { this.dust.explode(7, x, y - 2); }
   landDust(x, y, k) { this.dust.explode(Math.round(4 + k * 10), x, y - 2); }
   stepDust(x, y, big) { this.dust.explode(big ? 2 : 1, x, y - 2); }

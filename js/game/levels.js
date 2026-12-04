@@ -352,5 +352,68 @@ function kingChase() {
   };
 }
 
-export const LEVELS = { sky: skyRuins(), groove: lanternGroove(), chase: kingChase() };
-export const LEVEL_ORDER = ['sky', 'groove', 'chase'];
+// ---------------------------------------------------------------------------------------------
+// Level 4 · The Sunken Coast: an underwater swim through drowned temples. Moya steers freely:
+// hold jump to rise, let go to sink. A winding tunnel is carved out of solid rock.
+function sunkenCoast() {
+  const W = 192, H = 27;
+  const b = grid(W, H);
+  b.fill(0, 0, W - 1, H - 1, '#');
+  const open = (x, y) => b.get(x, y) === '.';
+  const carve = (cx, cy, r) => {
+    for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+      if ((x - cx) ** 2 + ((y - cy) * 1.12) ** 2 <= r * r && x > 1 && x < W - 2 && y > 1 && y < H - 2) b.put(x, y, '.');
+    }
+  };
+  const tunnel = (x0, y0, x1, y1, r0, r1 = r0) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2); for (let i = 0; i <= n; i++) { const t = i / n; carve(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r0 + (r1 - r0) * t); } };
+  const path = [[7, 9], [20, 9], [30, 16], [44, 18], [56, 10], [70, 8], [82, 15], [96, 19], [110, 11], [124, 8], [138, 15], [152, 18], [166, 12], [181, 12]];
+  path.forEach((pt, i) => { if (i) tunnel(path[i - 1][0], path[i - 1][1], pt[0], pt[1], 3.3 + (i % 3) * 0.35, 3.3 + ((i + 1) % 3) * 0.35); });
+  for (const [x, y, r] of [[7, 9, 4.2], [44, 18, 5.6], [96, 19, 5.8], [152, 18, 5.6], [181, 12, 5.2]]) carve(x, y, r);   // start, three halls, goal hall
+  // side pockets with treasures
+  tunnel(30, 16, 23, 19, 2.3); tunnel(82, 15, 89, 8, 2.3); tunnel(138, 15, 146, 9, 2.3);          // jars
+  tunnel(56, 10, 62, 17, 2.1); tunnel(110, 11, 118, 18, 2.1);                                     // gems
+  // drowned temple stretches are built of cut stone instead of rock
+  for (const [x0, x1] of [[58, 80], [116, 134], [168, W - 1]]) for (let y = 0; y < H; y++) for (let x = x0; x <= x1; x++) if (b.get(x, y) === '#') b.put(x, y, 'R');
+
+  const hollow = (x, y) => { const c = b.get(x, y); return c !== '#' && c !== 'R' && c !== 'B'; };
+  const floorRow = (x, y) => { let r = y; while (r < H - 1 && hollow(x, r)) r++; return r - 1; };   // last open row above the floor
+  const ceilRow = (x, y) => { let r = y; while (r > 0 && hollow(x, r)) r--; return r + 1; };       // first open row under the ceiling
+  const dot = (x, y, c = 'o') => { if (open(x, y)) b.put(x, y, c); };
+
+  // seeds along the way
+  path.forEach((pt, i) => {
+    if (!i) return;
+    const [x0, y0] = path[i - 1], [x1, y1] = pt, n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.6);
+    for (let k = 1; k < n; k++) dot(Math.round(x0 + ((x1 - x0) * k) / n), Math.round(y0 + ((y1 - y0) * k) / n));
+  });
+  b.put(7, 9, 'P');
+  b.put(11, floorRow(11, 9), 'S');
+  // treasures
+  for (const [x, y] of [[23, 19], [89, 8], [146, 9]]) b.put(x, ceilRow(x, y), 'J');
+  dot(62, 17, '*'); dot(118, 18, '*'); dot(181, 9, '*');
+  for (const [x, y] of [[23, 20], [24, 20], [89, 10], [90, 10], [146, 11], [147, 11], [61, 16], [117, 17]]) dot(x, y);
+  dot(76, 9, 'H'); dot(131, 10, 'H');
+  // urchins sit near the walls, jellyfish drift across the halls
+  for (const [x, y] of [[15, 7], [25, 14], [36, 19], [50, 12], [74, 6], [78, 14], [88, 19], [104, 16], [121, 6], [128, 10], [133, 14], [144, 19], [160, 13], [171, 14]]) dot(x, y, 'U');
+  for (const [x, y] of [[41, 17], [47, 19], [93, 18], [99, 20], [149, 17], [155, 19], [68, 8], [112, 12], [164, 12]]) dot(x, y, 'j');
+  // a cracked wall to punch through
+  b.put(59, floorRow(59, 10), 'S');
+  for (let y = 1; y < H - 1; y++) if (open(64, y) || b.get(64, y) === 'o') b.put(64, y, 'B');
+  // checkpoints on the hall floors, the gate at the end
+  for (const x of [46, 98, 140]) b.put(x, floorRow(x, x === 140 ? 15 : 19), 'C');
+  b.put(183, floorRow(183, 12), 'G');
+
+  return {
+    id: 'coast', name: 'The Sunken Coast', theme: 'coast', terrain: 'coast', music: 'title', bg: '#1c7fae', mode: 'swim',
+    tip: 'Hold JUMP to swim up, let go to sink. Steer with ← →. Keep clear of the urchins!',
+    tipTouch: 'Hold the big button to swim up, let go to sink. Keep clear of the urchins!',
+    map: b.rows(),
+    signs: [
+      { k: 'Hold SPACE to swim up · let go to sink\n← → to steer · X to punch', t: 'Hold the big button to swim up · let go to sink' },
+      { k: 'A cracked wall blocks the temple. Punch through it!', t: 'A cracked wall blocks the temple. Punch through it!' },
+    ],
+  };
+}
+
+export const LEVELS = { sky: skyRuins(), groove: lanternGroove(), chase: kingChase(), coast: sunkenCoast() };
+export const LEVEL_ORDER = ['sky', 'groove', 'chase', 'coast'];

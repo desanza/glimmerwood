@@ -131,5 +131,6 @@ export function islandsImage(w, h, scale, spec) {
 export const PALETTES = {
   day: { rock: 0x8f8a9e, rockLow: 0x5a5672, moss: 0x6fb844, mossHi: 0xb6e06a, stone: 0xc9c2b4, stoneDark: 0x8e8896, window: 0x3a3f5a, trunk: 0x6a4a30, leaf: 0x3f9a3c, leafHi: 0x7fc94e },
   dusk: { rock: 0x9a6a6a, rockLow: 0x5a3550, moss: 0xb0b84a, mossHi: 0xe8d870, stone: 0xd9a888, stoneDark: 0x9a6860, window: 0x4a2a40, trunk: 0x6a3a30, leaf: 0x9a8a3a, leafHi: 0xd6b84a },
+  sea: { rock: 0x4f93a0, rockLow: 0x1f4a66, moss: 0x3fae9a, mossHi: 0x8fe6c8, stone: 0x86bcbc, stoneDark: 0x4f8490, window: 0x16405a, trunk: 0xff9a8a, leaf: 0xff6f9c, leafHi: 0xffb04a },
   night: { rock: 0x4a4a8a, rockLow: 0x24204e, moss: 0x2f9a8a, mossHi: 0x6ad8c0, stone: 0x5c5a9a, stoneDark: 0x3a3870, window: 0xffd27a, windowGlow: 0xffb84a, trunk: 0x2a2450, leaf: 0x2a6a7a, leafHi: 0x3f9aa0 },
 };

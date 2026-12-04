@@ -36,6 +36,8 @@ export function spawnEntities(scene, level) {
       case 'spiky': E.enemies.push(makeEnemy(scene, 'gobbler', x, groundY, { still })); break;
       case 'flyer': E.enemies.push(makeEnemy(scene, 'whirlie', x, y, { axis: 'x', still })); break;
       case 'flyerV': E.enemies.push(makeEnemy(scene, 'whirlie', x, y, { axis: 'y', still })); break;
+      case 'urchin': E.enemies.push(makeEnemy(scene, 'urchin', x, y, {})); break;
+      case 'jelly': E.enemies.push(makeEnemy(scene, 'jelly', x, y, { axis: 'y' })); break;
       case 'spring': {
         const glow = bimg(scene, x, groundY - 16, 'glowCyan').setDepth(17).setBlendMode('ADD');
         glow.setScale(glow.baseScale * 2.6, glow.baseScale * 1.5);
@@ -123,6 +125,8 @@ function makeEnemy(scene, kind, x, y, opts = {}) {
     e.w = 34; e.h = 34; e.flying = true; e.spiky = false;
     e.baseX = x; e.baseY = y; e.axis = opts.axis || 'x'; e.range = opts.still ? 0 : 110;
   }
+  if (kind === 'urchin') { e.w = 36; e.h = 36; e.flying = true; e.spiky = true; e.baseX = x; e.baseY = y; e.axis = 'x'; e.range = 0; e.frames = 3; e.fps = 3; e.sway = 0.25; }
+  if (kind === 'jelly') { e.w = 34; e.h = 38; e.flying = true; e.spiky = false; e.baseX = x; e.baseY = y; e.axis = 'y'; e.range = 96; e.frames = 3; e.fps = 4; e.rate = 0.7; e.sway = 0.6; }
   if (opts.still) e.speed = 0;
   e.vx = -e.speed || 0;
   return e;
@@ -146,11 +150,11 @@ export function updateEnemy(e, dt, level) {
     return;
   }
   if (e.flying) {
-    const k = Math.sin(e.t * 0.95);
-    if (e.axis === 'x') { e.x = e.baseX + k * e.range; e.y = e.baseY + Math.sin(e.t * 2.4) * 12; }
-    else { e.y = e.baseY + k * e.range; e.x = e.baseX + Math.sin(e.t * 2.1) * 10; }
-    sp.setFrame(Math.floor(e.t * 30) % 3);
-    sp.setFlipX(Math.cos(e.t * 0.95) < 0 && e.axis === 'x');
+    const rate = 0.95 * (e.rate || 1), k = Math.sin(e.t * rate), sway = e.sway === undefined ? 1 : e.sway;
+    if (e.axis === 'x') { e.x = e.baseX + k * e.range; e.y = e.baseY + Math.sin(e.t * 2.4) * 12 * sway; }
+    else { e.y = e.baseY + k * e.range; e.x = e.baseX + Math.sin(e.t * 2.1) * 10 * sway; }
+    sp.setFrame(Math.floor(e.t * (e.fps || 30)) % (e.frames || 3));
+    sp.setFlipX(Math.cos(e.t * rate) < 0 && e.axis === 'x' && e.range > 0);
     sp.x = e.x; sp.y = e.y;
     return;
   }

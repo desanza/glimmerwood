@@ -10,7 +10,7 @@ const ENTITY_CHARS = {
   'h': 'spiky', 'C': 'checkpoint', 'P': 'start', 'G': 'goal', 'H': 'heart', 'B': 'breakable',
   'X': 'crumble', 'm': 'moverH', 'v': 'moverV', 'S': 'sign', 'w': 'waterfall', 'T': 'bigtree',
   'K': 'pillar', 'A': 'arch', 'b': 'beast', 'n': 'note', 'p': 'pole', 'L': 'lantern', 'k': 'knock',
-  'u': 'spring', 'd': 'drummer',
+  'u': 'spring', 'd': 'drummer', 'U': 'urchin', 'j': 'jelly',
 };
 
 export class Level {

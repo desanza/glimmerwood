@@ -209,6 +209,37 @@ function whirlie(i) {
   return g;
 }
 
+function urchin(i) {
+  const g = new THREE.Group(), pulse = 1 + Math.sin((i / 3) * TAU) * 0.12, spike = mat(0x3a1f5a, { roughness: 0.4 }), tipM = mat(0xff5aa0, { roughness: 0.4, emissive: 0xff2f7a, emissiveIntensity: 0.6 });
+  g.add(ball(13, fuzzy(0x2a1846)));
+  const n = 34, ga = Math.PI * (3 - Math.sqrt(5));
+  for (let k = 0; k < n; k++) {            // spikes spread evenly over the ball
+    const y = 1 - (k / (n - 1)) * 2, rr = Math.sqrt(1 - y * y), th = k * ga, dx = Math.cos(th) * rr, dz = Math.sin(th) * rr;
+    if (dx > 0.55 && Math.abs(y) < 0.45 && dz > -0.2) continue;       // leave room for the face
+    const len = (13 + (k % 3) * 3) * pulse, c = cone(2.6, len, spike, 6), dir = new THREE.Vector3(dx, y, dz);
+    c.position.copy(dir).multiplyScalar(11 + len / 2); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); g.add(c);
+    const tp = ball(1.5, tipM); tp.position.copy(dir).multiplyScalar(11 + len); g.add(tp);
+  }
+  for (const z of [4.6, -4.6]) { const e = eye(4.8, 0xffd23a, 0x2a1846, 0.5); e.position.set(10.5, 1.5, z); e.rotation.y = z > 0 ? -0.35 : 0.35; g.add(e); }
+  g.rotation.y = -0.6;
+  return g;
+}
+function jelly(i) {
+  const g = new THREE.Group(), ph = (i / 3) * TAU, sq = 1 + Math.sin(ph) * 0.12;
+  const domeM = new THREE.MeshPhysicalMaterial({ color: 0xff7ac8, emissive: 0xc02a8a, emissiveIntensity: 0.55, roughness: 0.25, clearcoat: 1, transparent: true, opacity: 0.9 });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 12, 0, TAU, 0, Math.PI * 0.56), domeM); dome.geometry.userData.own = true;
+  dome.scale.set(17 * sq, 16 / sq, 17 * sq); g.add(dome);
+  const rim = torus(15.6 * sq, 2.2, mat(0xffc0e8, { emissive: 0xff6ab8, emissiveIntensity: 0.5, roughness: 0.3 })); rim.rotation.x = Math.PI / 2; rim.position.y = -2.5; g.add(rim);
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * TAU, x0 = Math.cos(a) * 10, z0 = Math.sin(a) * 10;
+    for (let j = 0; j < 4; j++) g.add(at(ball(1, mat(0xffa0dc, { emissive: 0xd0409a, emissiveIntensity: 0.4, roughness: 0.4 }), 2.3 - j * 0.35, 5, 2.3 - j * 0.35), x0 + Math.sin(ph + j * 0.9 + k) * 2.6, -7 - j * 8, z0));
+  }
+  for (const z of [5.5, -5.5]) g.add(at(ball(2.5, dark), 12.5, 3.5, z));
+  g.add(at(glow(0xff8ad0, 44, 0.4), 0, 0, -10));
+  g.rotation.y = -0.5;
+  return g;
+}
+
 // ---------------------------------------------------------------- pickups
 function seed(sc = 1) {
   const g = new THREE.Group(), pts = [];
@@ -369,6 +400,8 @@ function tasks(game) {
     T3('critter', 24, 24, 3, 12, 12, critter, { pitch: 0.05 }),
     T3('flag', 80, 124, 2, 26, 120, bloom, { pitch: 0.08 }),
     T3('gobbler', 84, 84, 4, 42, 82, gobbler),
+    T3('urchin', 64, 64, 3, 32, 32, urchin, { pitch: 0.05 }),
+    T3('jelly', 60, 80, 3, 30, 26, jelly, { pitch: 0.05 }),
     T3('whirlie', 76, 76, 3, 38, 44, whirlie),
     T3('breakable', 48, 48, 1, 0, 0, () => at(crate(46, 46, 30, true), 24, -24, 0), { pitch: 0.0 }),
     T3('crumble', 48, 30, 1, 0, 2, () => at(crate(46, 20, 30, true), 24, -11, 0), { pitch: 0.12 }),

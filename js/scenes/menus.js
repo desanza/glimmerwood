@@ -13,7 +13,7 @@ const WORLDS = [
   { id: 'sky', art: 'm_world_sky', blurb: 'Bounce, glide and wall-jump across the floating ruins.' },
   { id: 'groove', art: 'm_world_groove', blurb: 'Run to the beat. Every jump lands on the music.' },
   { id: 'chase', art: 'm_world_chase', blurb: 'The Gobbler King wakes. Run, and don’t look back.' },
-  { id: 'coast', art: 'm_world_coast', name: 'The Sunken Coast', blurb: 'Drowned temples under a turquoise tide.', locked: true },
+  { id: 'coast', art: 'm_world_coast', name: 'The Sunken Coast', blurb: 'Swim through drowned temples under a turquoise tide.' },
 ];
 const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 const italic = { extra: { fontStyle: 'italic 700' } };

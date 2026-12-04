@@ -310,6 +310,14 @@ export function makeSprites(scene) {
     for (let i = 0; i < 10; i++) { g.fillStyle = rgba('#5ab8e8', R.range(0.2, 0.45)); g.fillRect(R.range(8, 56), R.range(0, 128), R.range(1.5, 3), R.range(10, 30)); }
   }, 1); addTex(scene, 'waterfall', c);
 
+  // sea creatures only exist as 3D models; without 3D they borrow the drawn monsters
+  for (const [key, from] of [['urchin', 'gobbler'], ['jelly', 'whirlie']]) {
+    const src = scene.textures.get(from).getSourceImage();
+    addTex(scene, key, src);
+    const m = { gobbler: [84, 84, 4], whirlie: [76, 76, 3] }[from], tex = scene.textures.get(key);
+    for (let i = 0; i < 3; i++) tex.add(i, 0, Math.round(i * m[0] * src.s), 0, Math.round(m[0] * src.s), Math.round(m[1] * src.s));
+  }
+
   // 3D-rendered versions replace the drawn monsters, pickups and objects (same keys and sizes).
   // They are rendered shortly after the title appears; a level start flushes the rest.
   make3DSprites(scene, !/[?&]level=/.test(location.search));

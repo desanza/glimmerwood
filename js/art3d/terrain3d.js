@@ -14,6 +14,7 @@ const LOOKS = {
   ruins: { stone: [214, 168, 132], earth: [170, 108, 74], deep: [84, 44, 58], moss: [182, 200, 78], mossHi: [246, 230, 130], grass: [0xe0d868, 0xa6b843, 0xf6e88a], flowers: [0xfff1d6, 0xff7a5a, 0xffe08a], key: 0xffd4a0, keyI: 2.5, sky: 0xffc9a0, ground: 0x6a4040, hemiI: 0.9, vine: 0x7f8f34, bark: 0xd0a080, canopy: [0xd9982e, 0xeeb840, 0xc87a2e], caps: [0xff8a4a, 0xffc44a], props: { tree: 0.93, pillar: 0.8, plant: 0.84, shroom: 0.97 } },
   festival: { stone: [112, 108, 178], earth: [84, 66, 140], deep: [34, 24, 66], moss: [56, 186, 158], mossHi: [150, 246, 214], grass: [0x62d8b4, 0x2f9e8a, 0xa8ffe0], flowers: [0xffd84a, 0x9be7ff, 0xff8fc0], key: 0xc2d2ff, keyI: 2.1, sky: 0x9a8ae8, ground: 0x2c2258, hemiI: 1.05, vine: 0x2a8a78, bark: 0x8a78c8, canopy: [0x2f7f9a, 0x38a0a8, 0x4fc4b4], caps: [0x7ad8ff, 0xff7ad0, 0xc08aff], capGlow: 0x5a3aa0, props: { tree: 0.9, pillar: 0.95, plant: 0.82, shroom: 0.86, lamp: 0.9 } },
 };
+LOOKS.coast = { stone: [150, 196, 190], earth: [196, 176, 138], deep: [28, 74, 96], moss: [62, 176, 146], mossHi: [176, 244, 206], grass: [0x3fb890, 0x2f8f7c, 0x86e6b8], flowers: [0xff7aa8, 0xffb04a, 0xfff0a0, 0xc08aff], key: 0xc8f6ff, keyI: 2.3, sky: 0x86dcea, ground: 0x1c5062, hemiI: 1.05, vine: 0x2f8a5a, bark: 0xffb0a0, canopy: [0xff6f9c, 0xffa04a, 0xffd06a], caps: [0xff7ad0, 0x7ad8ff, 0xffc04a], capGlow: 0x402a60, props: { tree: 0.86, pillar: 0.8, plant: 0.72, shroom: 0.9 } };
 LOOKS.forest = LOOKS.sky;
 
 const rgb = (c, k = 1) => `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`;

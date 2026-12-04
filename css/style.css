@@ -57,6 +57,31 @@ html, body {
   color: #ffe2a8; background: radial-gradient(ellipse at 50% 60%, #3a2148 0%, #140a22 70%); transition: opacity .5s;
 }
 #loading.hide { opacity: 0; pointer-events: none; }
+/* splash: only transforms and opacity are animated, so it keeps moving while the game builds */
+#loading .splash { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#loading .crystal { position: relative; width: 92px; height: 92px; margin-bottom: 14px; }
+#loading .crystal i {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(63,243,226,0) 0deg, rgba(63,243,226,.95) 300deg, rgba(255,255,255,1) 360deg);
+  -webkit-mask: radial-gradient(circle, transparent 34px, #000 36px); mask: radial-gradient(circle, transparent 34px, #000 36px);
+  animation: moya-spin 1.15s linear infinite;
+}
+#loading .crystal b {
+  position: absolute; left: 50%; top: 50%; width: 30px; height: 44px; margin: -22px 0 0 -15px;
+  background: linear-gradient(160deg, #d9fffa 0%, #3ff3e2 45%, #128a9a 100%);
+  clip-path: polygon(50% 0, 100% 38%, 50% 100%, 0 38%);
+  filter: drop-shadow(0 0 14px rgba(63,243,226,.9));
+  animation: moya-pulse 1.6s ease-in-out infinite;
+}
+#loading .word {
+  font-family: 'Lilita One', 'Bree Serif', system-ui, sans-serif; font-size: 78px; line-height: 1; letter-spacing: 6px;
+  color: #f4e6c8; text-shadow: 0 4px 0 #6a4424, 0 8px 18px rgba(0,0,0,.6);
+}
+#loading .sub { font-size: 19px; letter-spacing: 7px; color: #e9b860; }
+#loading .note { margin-top: 22px; font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; font-size: 17px; letter-spacing: .5px; color: #cdb8d8; animation: moya-pulse 1.6s ease-in-out infinite; }
+@keyframes moya-spin { to { transform: rotate(360deg); } }
+@keyframes moya-pulse { 0%, 100% { opacity: .65; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
+@media (max-height: 460px) { #loading .word { font-size: 54px; } #loading .crystal { width: 64px; height: 64px; margin-bottom: 8px; } #loading .crystal i { -webkit-mask: radial-gradient(circle, transparent 22px, #000 24px); mask: radial-gradient(circle, transparent 22px, #000 24px); } #loading .crystal b { transform-origin: center; width: 22px; height: 32px; margin: -16px 0 0 -11px; } }
 
 #rotate {
   display: none; position: absolute; inset: 0; align-items: center; justify-content: center; text-align: center;

@@ -182,9 +182,17 @@ function build() {
     look.add(at(ball(1.0, glintM), 5.5, 1.5, side * 1.3));
     const lid = new THREE.Mesh(new THREE.SphereGeometry(6.05, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.4), skin);
     g.add(lid);
+    // a dark lash line along the lid edge gives her a keen, focused look
+    const lash = new THREE.Mesh(new THREE.TorusGeometry(3.75, 0.55, 6, 18, Math.PI * 2), mat(0x3a1f12, { roughness: 0.6 }));
+    lash.rotation.x = Math.PI / 2; lash.position.y = 4.75; lid.add(lash);
     head.add(g);
     return { g, look, lid };
   });
+  // guardian markings: two pale stripes on each cheek
+  for (const side of [1, -1]) for (const k of [0, 1]) {
+    const st = ball(1, mat(0xf6d9a6, { roughness: 0.7 }), 0.6, 3.0 - k * 0.6, 1.0);
+    st.position.set(8.9 - k * 1.2, -5.2 + k * 0.4, side * (8.6 + k * 1.3)); st.rotation.set(side * 0.5, 0, 0.5); head.add(st);
+  }
   // mouth: a smile curve and an open mouth
   const smile = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.6, 6, 14, Math.PI), mat(0x5a2414, { roughness: 0.6 }));
   smile.rotation.set(0, Math.PI / 2, Math.PI); smile.position.set(12.4, -6.0, 0); head.add(smile);
@@ -250,7 +258,7 @@ function applyPose(p) {
   let lean = (p.lean || 0), pitch = 0, roll = 0;
   let aR = [0.12, 0.3, 0.24], aL = [-0.05, 0.3, 0.24];      // shoulder swing, elbow, spread
   let lR = [0.1, 0.1, 0, 0.05], lL = [-0.1, 0.1, 0, 0.05];  // hip, knee, foot, spread
-  let headZ = -(p.lookY || 0) * 0.28, headY = 0, earLag = 0, lidA = -0.55, mouthOpen = 0;
+  let headZ = -(p.lookY || 0) * 0.28, headY = 0, earLag = 0, lidA = -0.3, mouthOpen = 0;
   const sw = Math.sin(t * 2.6);
 
   if (st === 'idle') {
@@ -271,6 +279,13 @@ function applyPose(p) {
   } else if (st === 'fall' || st === 'glide') {
     const fl = Math.sin(t * 17) * 0.1;
     lR = [0.45, 0.7, 0.5, 0.1]; lL = [-0.25, 0.4, 0.5, 0.1]; aR = [2.3 + fl, 0.25, 0.9]; aL = [2.6 - fl, 0.25, 0.9]; earLag = 0.45;
+  } else if (st === 'swim') {
+    // breaststroke: arms sweep, legs kick; nose follows the way she is heading
+    const k = Math.sin(t * 5.2), kick = Math.sin(t * 9), tilt = p.swimTilt || 0;
+    pitch = 1.05 + tilt * 0.55;
+    aR = [1.9 + k * 0.7, 0.25, 0.75 - k * 0.45]; aL = [1.9 + k * 0.7, 0.25, 0.75 - k * 0.45];
+    lR = [-0.25 + kick * 0.35, 0.25 + Math.max(0, kick) * 0.4, 0.7, 0.18]; lL = [-0.25 - kick * 0.35, 0.25 + Math.max(0, -kick) * 0.4, 0.7, 0.18];
+    headZ += 0.8; earLag = 0.5 + k * 0.08;
   } else if (st === 'wall') {
     lR = [0.35, 0.95, 0.2, 0.05]; lL = [-0.55, 1.15, 0.2, 0.05]; aR = [-0.4, 0.8, 0.3]; aL = [-2.3, 0.4, 0.2]; lean -= 0.16; headZ -= 0.25; earLag = 0.3;
   } else if (st === 'pound') {
@@ -300,6 +315,7 @@ function applyPose(p) {
     handScale = 1 + 0.95 * thrust; twist = -0.3 * thrust + 0.2 * wind; lean += 0.12 * thrust; lidA = 0.2;
   }
 
+  if (st === 'swim') roll = -0.35;
   R.tilt.rotation.set(roll, 0, -f * (lean + pitch));
   R.yawG.rotation.y = yaw + f * twist;
   setArm(R.arms[0], 1, aR[0], aR[1], aR[2]); setArm(R.arms[1], -1, aL[0], aL[1], aL[2]);

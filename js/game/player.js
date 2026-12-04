@@ -14,6 +14,9 @@ export const PHYS = {
   punchTime: 0.27, punchCool: 0.05, poundV: 1450,
 };
 
+// underwater movement: steer freely, hold jump (or up) to rise, let go to sink slowly
+export const SWIM = { maxX: 255, accel: 1150, drag: 520, up: 235, down: 250, sink: 52, accelY: 950, kick: 270 };
+
 export class Player {
   constructor(scene, x, y) {
     this.scene = scene;
@@ -70,7 +73,7 @@ export class Player {
     // ---- attack ----
     if (this.attackBuf > 0 && this.punchCool <= 0 && this.punchT < 0 && !this.pounding && this.hurtT <= 0) {
       this.attackBuf = 0;
-      if (!this.onGround && this.down) {
+      if (!this.onGround && this.down && !this.swim) {
         this.pounding = true; this.poundHang = 0.13; this.vx = 0; this.vy = 0; this.gliding = false;
         sound.sfx('whoosh', { pitch: -4 });
       } else {
@@ -83,6 +86,8 @@ export class Player {
       this.punchT += dt;
       if (this.punchT >= PHYS.punchTime) { this.punchT = -1; this.punchCool = PHYS.punchCool; }
     }
+
+    if (this.swim) { this.swimStep(dt, level); return; }
 
     // ---- horizontal ----
     const ctrl = this.wallLock > 0 || this.hurtT > 0 ? 0.15 : 1;
@@ -186,6 +191,27 @@ export class Player {
     if (this.onGround && this.ground && typeof this.ground === 'object' && !this.ground.active) { this.onGround = false; this.ground = null; }
   }
 
+  swimStep(dt, level) {
+    const ctrl = this.hurtT > 0 ? 0.2 : 1;
+    this.vx = approach(this.vx, this.moveX * SWIM.maxX, (this.moveX !== 0 ? SWIM.accel : SWIM.drag) * ctrl * dt);
+    const rise = this.jumpHeld || this.up;
+    this.vy = approach(this.vy, rise ? -SWIM.up : this.down ? SWIM.down : SWIM.sink, SWIM.accelY * ctrl * dt);
+    if (this.jumpBuf > 0 && this.hurtT <= 0) {            // each fresh press is a swimming stroke
+      this.jumpBuf = 0; this.vy = Math.min(this.vy, -SWIM.kick); this.strokeT = 0;
+      sound.sfx('splash', { vol: 0.3, pitch: 5 });
+      this.scene.fx.bubbles(this.x, this.y - 34, 4);
+    }
+    this.strokeT = (this.strokeT || 0) + dt;
+    if (this.moveX !== 0 && this.punchT < 0 && this.hurtT <= 0) this.facing = this.moveX;
+    this.gliding = false; this.wallSliding = false; this.pounding = false; this.jumping = false;
+    if (level.moveX(this, this.vx * dt)) this.vx = 0;
+    const hy = level.moveY(this, this.vy * dt);
+    if (hy === 'ceil') this.vy = Math.max(this.vy, 0);
+    else if (hy && this.vy >= 0) { this.onGround = true; this.ground = hy; this.vy = 0; }
+    else { this.onGround = false; this.ground = null; }
+    this.airT = 0; this.peakVy = 0;
+  }
+
   isOnOneWay(level) {
     if (this.ground && typeof this.ground === 'object') return !!this.ground.oneWay;
     const ty = Math.floor((this.y + 2) / T);
@@ -252,6 +278,7 @@ export class Player {
     let state;
     if (this.dead || this.hurtT > 0) state = 'hurt';
     else if (this.won) state = this.onGround ? 'win' : 'jump';
+    else if (this.swim && !this.onGround) state = 'swim';
     else if (this.pounding) state = 'pound';
     else if (this.wallSliding) state = 'wall';
     else if (this.gliding) state = 'glide';
@@ -304,6 +331,7 @@ export class Player {
       switch (state) {
         case 'run': lx = -5 - u * (this.sprint ? 44 : 38); ly = -38 + u * (this.sprint ? 4 : 9) + Math.sin(u * 4 - t * 14) * 4 * u; break;
         case 'skid': lx = -5 + u * 16; ly = -38 + u * 22; break;
+        case 'swim': lx = -5 - u * 40; ly = -40 - u * 4 + Math.sin(u * 4 - t * 5) * 5 * u; break;
         case 'jump': lx = -5 - u * 16; ly = -38 + u * 32 - Math.sin(u * 3) * 4; break;
         case 'fall': lx = -5 - u * 13; ly = -38 - u * 34 + Math.sin(t * 18 + u * 3) * 3 * u; break;
         case 'glide': lx = -5 - u * 44; ly = -40 - u * 6 + Math.sin(u * 5 - t * 10) * 3 * u; break;
@@ -337,6 +365,7 @@ export class Player {
       squash: A.squash, lean: A.lean, bob: A.bob, blink: A.blink, expr, sprint: this.sprint && A.state === 'run',
       punch: this.punchT >= 0 ? this.punchT / PHYS.punchTime : -1, punchUp: this.punchUp,
       glide: this.glideAmt, lookY: clamp(this.vy / 900, -1, 1) * 1.2,
+      swimTilt: this.swim ? clamp(this.vy / 260, -1, 1) : 0, stroke: this.strokeT || 0,
       tail: this.tail.map((p) => ({ x: p.x - this.x, y: p.y - this.y })),
     };
   }
