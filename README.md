@@ -49,6 +49,7 @@ world, top 10 each, with your own row highlighted.
 | Glide | press jump again in the air and **hold** | A |
 | Wall-jump | jump into a wall, then jump again | A |
 | Attack | X, J or C (hold ↑ to strike upward) | X / B |
+| Dash | V, E or I: a short burst that passes through monsters and danger (once per jump in the air) | Y |
 | Ground pound | hold ↓ + punch in the air | |
 | Swim (world 4) | hold jump to rise, let go to sink, ← → to steer | A, stick |
 | Pause | Esc or P | Start |
@@ -59,7 +60,12 @@ On phones the game shows on-screen buttons.
 **Weapons and monsters.** Moya starts with her fists. A **blade** hits twice as hard and sweeps a wide
 arc; a **crossbow** shoots bolts (15 per pickup) and then she goes back to the blade. Skeletons take
 two or three hits, stagger when struck and chase you across open floor; the Bone Captain leaps, and
-the ground shakes where he lands. Every defeated monster bursts into colour and drops a seed.
+the ground shakes where he lands. **Bone Mages** stand back and throw bolts that you can jump, dash
+through or burst with a hit. Every defeated monster bursts into colour and drops a seed, and quick
+hits and pickups in a row build a **combo** that pays bonus seeds.
+
+**Levels in parts.** Each world is split into named parts ("PART 2 OF 5" shows as you reach one) and
+has its own objective, shown under the opening tip.
 
 ## How it's made
 
@@ -77,9 +83,13 @@ the ground shakes where he lands. Every defeated monster bursts into colour and 
   `assets/models/LICENSES.txt`. The character files were slimmed for the web.
 - **The start-up screen** is the project's own concept painting (`assets/img/menu.webp`), with the
   buttons painted into it made live and light, sparks and leaves moving over it.
-- **Made in code:** the ground and platforms (carved stone, layered rock, moss, grass, vines), the
-  floating islands, the other monsters, pickups, weapons, the sunset menu vista, the stone logo and
-  the carved-wood UI.
+- **Free photographs (CC0, public domain) from [Poly Haven](https://polyhaven.com):** three sky
+  panoramas (sunset, moonrise and dusk) behind worlds 1 to 3, and rock, stone-wall, forest-floor,
+  plank and bark surfaces (with their normal maps) on the ground, masonry, platforms and trees. Each
+  is tinted with its world's own colours. Authors and sources are in `assets/textures/LICENSES.txt`.
+- **Made in code:** the shapes of the ground and platforms (carved stone, layered rock, moss, grass,
+  vines), the floating islands, the other monsters, pickups, weapons, the stone logo and the
+  carved-wood UI.
 - **Music: nine free recordings (CC0, public domain)** from OpenGameArt.org by Juhani Junkala,
   Joth, Emma_MA, Cleyton Kauffman and cynicmusic: a theme for the menus, one for each world, and
   tenser tracks that take over in the hard stretches and boss fight. See `assets/music/LICENSES.txt`.

@@ -1,0 +1,60 @@
+MOYA: The Wild Between - photographs used for skies and surfaces
+=================================================================
+
+Every picture in this folder comes from Poly Haven (https://polyhaven.com) and is released under
+CC0 1.0 Universal (public domain dedication): https://creativecommons.org/publicdomain/zero/1.0/
+CC0 asks for no credit; the authors are credited here anyway, with thanks.
+Downloaded on 4 December 2026.
+
+What was changed: each picture was cropped and resized for the web and saved as JPEG; the changes
+per file are listed below. Nothing else was altered.
+
+SKIES (360-degree panoramas; a band of sky above the horizon was cut out, rolled so the sun or
+moon sits where the game wants it, resized to 3600 x 950 px, colour-graded and lightly sharpened)
+------------------------------------------------------------------------------------------------
+sky_sunset.jpg   (world 1, The Floating Wilds)
+  Asset:    Belfast Sunset (Pure Sky)            id: belfast_sunset_puresky
+  Authors:  Greg Zaal, Dimitrios Savva, Jarod Guest
+  Source:   https://polyhaven.com/a/belfast_sunset_puresky   (tone-mapped 8K JPG)
+  Changes:  band from 36 degrees above to 29 degrees below the horizon; saturation and contrast
+            raised; violet-to-gold gradient blended over it
+
+sky_night.jpg    (world 2, The Forgotten Canopy)
+  Asset:    Qwantani Moonrise (Pure Sky)         id: qwantani_moonrise_puresky
+  Authors:  Greg Zaal, Jarod Guest
+  Source:   https://polyhaven.com/a/qwantani_moonrise_puresky   (tone-mapped 8K JPG)
+  Changes:  band from 60 degrees above to 2 degrees below the horizon; contrast raised; tinted violet
+
+sky_dusk.jpg     (world 3, The Hollow Kingdom)
+  Asset:    Evening Road 01 (Pure Sky)           id: evening_road_01_puresky
+  Authors:  Jarod Guest, Sergej Majboroda
+  Source:   https://polyhaven.com/a/evening_road_01_puresky   (tone-mapped 8K JPG)
+  Changes:  band from 52 degrees above to 10 degrees below the horizon; red-orange gradient blended over it
+
+SURFACES (1K JPG colour and OpenGL normal maps, resized to 512 x 512 px; the colour maps were
+partly desaturated, brightness-normalised and lightly sharpened so the game can tint them per world)
+------------------------------------------------------------------------------------------------
+rock.jpg, rock_n.jpg       ground and cliff faces
+  Asset:    Cliff Side                           id: cliff_side
+  Authors:  James Ray Cock, Jenelle van Heerden, Dario Barresi
+  Source:   https://polyhaven.com/a/cliff_side
+
+stone.jpg, stone_n.jpg     masonry (stone tiles, pillars)
+  Asset:    Rustic Stone Wall                    id: rustic_stone_wall
+  Author:   Dimitrios Savva
+  Source:   https://polyhaven.com/a/rustic_stone_wall
+
+moss.jpg, moss_n.jpg       mossy tops of platforms
+  Asset:    Forest Ground 01                     id: forrest_ground_01
+  Author:   Rob Tuytel
+  Source:   https://polyhaven.com/a/forrest_ground_01
+
+bark.jpg, bark_n.jpg       tree trunks
+  Asset:    Bark Brown 02                        id: bark_brown_02
+  Author:   Rob Tuytel
+  Source:   https://polyhaven.com/a/bark_brown_02
+
+planks.jpg, planks_n.jpg   logs and plank bridges
+  Asset:    Weathered Brown Planks               id: weathered_brown_planks
+  Authors:  Dimitrios Savva, Rico Cilliers
+  Source:   https://polyhaven.com/a/weathered_brown_planks

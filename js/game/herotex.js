@@ -4,7 +4,10 @@ import { view } from '../engine/view.js';
 
 export class HeroSprite {
   constructor(scene, key, depth = 40, scale = 1) {
-    const s = view.artScale * scale;
+    // In levels she is drawn at twice the screen's pixel density and scaled down (crisper edges and details);
+    // phones and the big menu versions keep the plain density.
+    const dens = view.lowFx || scale > 1.2 || /[?&]hero1x/.test(location.search) ? view.artScale : Math.min(3, Math.max(1.5, view.zoom * 2));
+    const s = dens * scale;
     this.s = s;
     if (scene.textures.exists(key)) scene.textures.remove(key);
     this.tex = scene.textures.createCanvas(key, Math.ceil(HERO_W * s), Math.ceil(HERO_H * s));

@@ -6,7 +6,7 @@ import { bakeTerrain3D } from '../art3d/terrain3d.js';
 import { hero3d } from '../art3d/hero3d.js';
 import { flush3DSprites } from '../art3d/things3d.js';
 import { makeBackdrop } from '../art/backdrops.js';
-import { Player, PHYS } from '../game/player.js';
+import { Player, PHYS, DASH } from '../game/player.js';
 import { FX } from '../game/fx.js';
 import { spawnEntities, updateEnemy, enemyBox, killEnemy, updateMover, restTint } from '../game/entities.js';
 import { Camera } from '../engine/camera.js';
@@ -19,6 +19,7 @@ import { view, VIEW_W, VIEW_H, addTex, bake, bimg, bsprite, setCamTopLeft, texMe
 import { rectsOverlap, clamp, lerp, ease } from '../engine/util.js';
 
 const SUB = 1 / 120;
+const COMBO_TIME = 2.5;      // seconds between hits or pickups before a chain ends
 const terrainCache = { id: null, chunks: null };
 
 export class PlayScene extends Phaser.Scene {
@@ -73,8 +74,13 @@ export class PlayScene extends Phaser.Scene {
     this.spawnPoint = { x: this.player.x, y: this.player.y };
     this.player.swim = def.mode === 'swim';
     this.hero = new HeroSprite(this, 'hero', 40);
+    // afterimages for the dash: pale copies of the hero that trail behind her
+    this.ghosts = [];
+    for (let i = 0; i < 3; i++) this.ghosts.push(this.add.image(0, 0, 'hero').setOrigin(this.hero.img.originX, this.hero.img.originY).setScale(this.hero.img.scaleX).setDepth(39).setTintFill(0x9af4ff).setAlpha(0).setVisible(false));
+    this.dashPath = [];
     this.flyers = [];
     this.bolts = [];
+    this.orbs = [];       // enemy bolts (Bone Mages, the Bone Captain)
     // a boss, if the level has one: health bar, and the gate stays sealed until it falls
     this.boss = this.E.enemies.find((e) => e.boss) || null;
     if (this.boss) {
@@ -88,7 +94,7 @@ export class PlayScene extends Phaser.Scene {
     this.wpnTxt = this.add.text(0, 0, '', { fontFamily: 'Lilita One', fontSize: '26px', color: '#fff8de', stroke: '#24140a', strokeThickness: 6 }).setOrigin(0, 0.5).setDepth(988).setResolution(2).setVisible(false);
     this.swoosh = bimg(this, 0, 0, 'slash').setDepth(41).setBlendMode('ADD').setVisible(false);
     // light the 3D hero to match the level, and tint baked 3D objects in dim levels
-    const MOOD = { sky: [0xfff0d8, 0xbfe2ff, 1, 0xffffff], ruins: [0xffd2a0, 0xffb0c8, 1, 0xffe6d2], festival: [0xb9c6ff, 0xff8ae0, 0.82, 0xb6b4f0], coast: [0xd0f8ff, 0x7fe6ff, 0.95, 0xcfeef6], crypt: [0xffc890, 0x6fe8ff, 0.88, 0xb4b6e6] }[def.theme] || [0xfff0d8, 0xbfe2ff, 1, 0xffffff];
+    const MOOD = { sky: [0xffe6c0, 0xd8b8ff, 1, 0xffffff], ruins: [0xffd2a0, 0xffb0c8, 1, 0xffe6d2], festival: [0xb9c6ff, 0xff8ae0, 0.82, 0xb6b4f0], coast: [0xd0f8ff, 0x7fe6ff, 0.95, 0xcfeef6], crypt: [0xffc890, 0x6fe8ff, 0.88, 0xb4b6e6] }[def.theme] || [0xfff0d8, 0xbfe2ff, 1, 0xffffff];
     hero3d.setMood(MOOD[0], MOOD[1], MOOD[2]);
     if (MOOD[3] !== 0xffffff) {
       const E = this.E, tint = (o) => o && o.setTint && o.setTint(MOOD[3]);
@@ -132,7 +138,12 @@ export class PlayScene extends Phaser.Scene {
     this.state = {
       acorns: 0, total: this.E.total + this.E.gems.length * 5 + this.E.enemies.length + this.E.enemies.filter((e) => e.boss).length * 10, jars: 0, jarsTotal: this.E.jars.length,
       time: 0, done: false, chain: 0, lastPick: -9, bump: 0, jarBump: 0, heartBump: 0, toast: null,
+      combo: 0, comboT: 0, comboMax: COMBO_TIME, comboBest: 0, comboBonus: null,
     };
+    // named sections: the next one to announce is the first that lies ahead of the start
+    this.sections = def.sections || [];
+    this.sectionIdx = this.sections.findIndex((q) => q[0] * T > this.player.x + 4 * T);
+    if (this.sectionIdx < 0) this.sectionIdx = this.sections.length;
     this.hitstopT = 0;
     this.respawning = false;
     this.deathT = -1;
@@ -276,9 +287,29 @@ export class PlayScene extends Phaser.Scene {
 
     if (!S.done && !p.dead) S.time += dt;
     this.updateThings(dt);
+    if (S.combo > 0) {                    // a chain ends when time runs out; getting hurt throws it away
+      if (p.hurtT > 0 || p.dead) this.endCombo(false);
+      else if (!S.done) { S.comboT -= dt; if (S.comboT <= 0) this.endCombo(); }
+    }
     p.animate(dt);
     this.hero.draw(p.pose(), p.x, p.y);
     this.hero.img.setAlpha(p.invuln > 0 && !p.dead ? (Math.floor(this.t * 20) % 2 ? 0.35 : 1) : 1);
+
+    // dash afterimages
+    if (p.dashT >= 0) {
+      this.dashPath.push(p.x, p.y);
+      if (this.dashPath.length > 16) this.dashPath.splice(0, 2);
+      this.fx.dashTrail(p.x - p.dashDir * 14, p.y - 26);
+      this.ghosts.forEach((gh, i) => {
+        const j = this.dashPath.length - 2 - (i + 1) * 4;
+        if (j < 0) { gh.setVisible(false); return; }
+        gh.setVisible(true).setPosition(this.dashPath[j], this.dashPath[j + 1]).setAlpha(0.5 - i * 0.13);
+      });
+    } else if (this.dashPath.length) {
+      let any = false;
+      for (const gh of this.ghosts) { if (!gh.visible) continue; gh.setAlpha(gh.alpha - dt * 3.2); if (gh.alpha <= 0.02) gh.setVisible(false); else any = true; }
+      if (!any) this.dashPath.length = 0;
+    }
 
     // contact shadow on the ground below Moya
     const gy = this.groundBelow(p.x, p.y);
@@ -305,6 +336,11 @@ export class PlayScene extends Phaser.Scene {
       this.birdT = (this.birdT ?? 4) - dt;
       if (this.birdT <= 0) { this.birdT = 4 + Math.random() * 7; sound.sfx('bird', { pitch: -3 + Math.random() * 8, pan: Math.random() * 1.6 - 0.8, vol: 0.45 }); }
     }
+    // announce a section when Moya walks into it
+    if (this.sectionIdx < this.sections.length && p.x >= this.sections[this.sectionIdx][0] * T && !p.dead) {
+      S.section = { name: this.sections[this.sectionIdx][1], n: this.sectionIdx + 2, of: this.sections.length + 1 };
+      this.sectionIdx++;
+    }
     this.checkFalls(dt);
     this.applyCamera(dt);
   }
@@ -313,7 +349,7 @@ export class PlayScene extends Phaser.Scene {
   chaseUpdate(dt) {
     const C = this.chase, p = this.player, S = this.state;
     if (C.delay > 0) C.delay -= dt;
-    else if (!S.done && !p.dead) C.x += C.speed * dt;
+    else if (!S.done && !p.dead) { const f = this.def.chaseFast; C.x += (f && C.x > f[0] * T ? f[1] : C.speed) * dt; }
     C.x = Math.min(Math.max(C.x, p.x - VIEW_W * 0.62), this.level.w - VIEW_W);
     const cy = this.camera.y;
     const k = C.king;
@@ -506,6 +542,7 @@ export class PlayScene extends Phaser.Scene {
       }
     }
     this.updateBolts(dt);
+    this.updateOrbs(dt, alive, pb, pk);
     // blade arc
     const slashing = p.punchKind === 'blade' && p.punchT > 0.04 && p.punchT < 0.26 && !p.dead;
     this.swoosh.setVisible(slashing);
@@ -554,7 +591,13 @@ export class PlayScene extends Phaser.Scene {
     // enemies
     for (const e of E.enemies) {
       if (e.gone) continue;
-      if (e.bones && !e.boss && e.alive) {
+      if (e.mage && e.alive) {
+        // a mage needs a clear line to the player, who must be roughly level with it
+        const ey = e.y - 40, py = p.y - 26, dx = p.x - e.x;
+        let see = alive && Math.abs(dx) < 580 && Math.abs(dx) > 30 && Math.abs(py - ey) < 150;
+        if (see) for (let k = 1; k < 8 && see; k++) see = !this.level.wallAt(e.x + (dx * k) / 8, ey + ((py - ey) * k) / 8);
+        e.sees = see; e.targetX = p.x;
+      } else if (e.bones && !e.boss && e.alive) {
         // skeletons only give chase across unbroken floor: never waiting at the lip of a jump
         let see = alive && p.onGround && Math.abs(p.y - e.y) < 30 && Math.abs(p.x - e.x) < 330;
         if (see) for (let x = Math.min(p.x, e.x) + 24; x < Math.max(p.x, e.x) && see; x += 40) see = this.level.groundAt(x, e.y) && !this.level.wallAt(x, e.y - 24);
@@ -566,6 +609,8 @@ export class PlayScene extends Phaser.Scene {
       }
       updateEnemy(e, dt, this.level);
       if (e.slam) { e.slam = false; this.bossSlam(e, alive); }
+      if (e.casting) { e.casting = false; sound.sfx('cast', { vol: 0.8 }); this.fx.pink.explode(6, e.x + e.faceDir * 14, e.y - 58); }
+      if (e.fire) { e.fire = false; if (e.alive && alive) this.castOrb(e); }
       if (e.shadow) { if (e.alive) e.shadow.setPosition(e.x, e.y + 1); else if (e.shadow.visible) e.shadow.setVisible(false); }
       if (this.mx && e.alive) {
         const k = this.mx.pulse;
@@ -574,6 +619,10 @@ export class PlayScene extends Phaser.Scene {
       }
       if (!e.alive || !alive) continue;
       const eb = enemyBox(e);
+      if (p.dashT >= 0 && rectsOverlap(pb, eb)) {          // dashing through a monster hits it and leaves Moya unharmed
+        if (!p.dashHits.has(e)) { p.dashHits.add(e); this.hitEnemy(e, 'dash', p.dashDir, 1); }
+        continue;
+      }
       if (pk && rectsOverlap(pk, eb)) {
         if (!p.punchHits.has(e)) { p.punchHits.add(e); this.hitEnemy(e, p.punchKind === 'blade' ? 'blade' : 'punch', p.facing, p.attackDamage); }
         continue;
@@ -719,6 +768,7 @@ export class PlayScene extends Phaser.Scene {
     S.chain = this.t - S.lastPick < 0.6 ? Math.min(S.chain + 1, 14) : 0;
     S.lastPick = this.t;
     S.acorns += value;
+    this.addCombo();
     if (value > 1) { sound.sfx('glimmer_big'); this.fx.bigCollect(a.x, a.y); this.toast(`+${value}`); }
     else { sound.sfx('glimmer', { step: S.chain, quantize: this.mx ? 16 : 0 }); this.fx.collect(a.x, a.y); }
     this.flyers.push({ im: a.img, x: a.img.x, y: a.img.y, t: 0 });
@@ -729,6 +779,7 @@ export class PlayScene extends Phaser.Scene {
     const S = this.state;
     j.broken = true;
     S.jars += 1; S.jarBump = 1;
+    this.addCombo();
     sound.sfx('jar_break');
     this.time.delayedCall(160, () => sound.sfx('free'));
     this.fx.jarBreak(j.x, j.y + 38);
@@ -768,12 +819,32 @@ export class PlayScene extends Phaser.Scene {
   }
 
   // A hit lands: tougher monsters stagger and flash, weaker ones burst in a shower of colour.
+  // ------------------------------------------------------------------ combo
+  // Hits and pickups in quick succession build a chain. When it ends, every 10 links are worth one bonus seed (5 at most).
+  addCombo() {
+    const S = this.state;
+    if (S.done) return;
+    S.combo += 1; S.comboT = COMBO_TIME; S.comboBest = Math.max(S.comboBest, S.combo);
+  }
+
+  endCombo(pay = true) {
+    const S = this.state, n = S.combo;
+    S.combo = 0; S.comboT = 0;
+    const bonus = pay ? Math.min(5, Math.floor(n / 10)) : 0;
+    if (bonus > 0) {
+      S.acorns += bonus; S.total += bonus; S.bump = 1;
+      S.comboBonus = { bonus, n };
+      sound.sfx('glimmer_big', { vol: 0.6, pitch: 4 });
+    }
+  }
+
   hitEnemy(e, how, dir, dmg = 1) {
+    this.addCombo();
     const eb = enemyBox(e), cx = e.x, cy = eb.y + eb.h / 2;
     e.hp = (e.hp === undefined ? 1 : e.hp) - dmg;
     if (e.hp > 0) {
-      e.hitT = e.boss ? 0.16 : 0.3; e.kbx = dir * 260; e.vy = e.boss ? 0 : -230;
-      if (e.boss) { e.windT = 0; e.leaping = false; if (e.sprite.baseScale0) e.sprite.setScale(e.sprite.baseScale0); }
+      // once the Captain crouches for a leap nothing stops it: hits still count, but he lands where he aimed
+      if (!(e.boss && (e.windT > 0 || e.leaping))) { e.hitT = e.boss ? 0.16 : 0.3; e.kbx = dir * 260; e.vy = e.boss ? 0 : -230; }
       if (e.sprite.setTintFill) e.sprite.setTintFill(0xffffff);
       this.time.delayedCall(70, () => { if (e.alive) restTint(e); });
       this.fx.burst(cx, cy, false);
@@ -821,6 +892,48 @@ export class PlayScene extends Phaser.Scene {
     if (this.E.goal) this.time.delayedCall(700, () => { this.fx.bigCollect(this.E.goal.x, this.E.goal.y - 140); sound.sfx('checkpoint'); });
   }
 
+  // ------------------------------------------------------------------ enemy bolts
+  // A slow ball of bone-fire aimed at where the player is now. Jump it, dash through it,
+  // or burst it with a punch, a blade swing or a crossbow bolt.
+  castOrb(e) {
+    const p = this.player, big = !!e.boss;
+    const dir = Math.sign(p.x - e.x) || e.faceDir || 1, sp = big ? 300 : 235;
+    const x = e.x + dir * (big ? 46 : 20), y = e.y - (big ? 86 : 50);
+    const dx = p.x - x, dy = (p.y - 26) - y;
+    const ang = Math.max(-0.55, Math.min(0.55, Math.atan2(dy, Math.abs(dx) || 1)));
+    const glow = bimg(this, x, y, big ? 'glowOrange' : 'glowPink').setDepth(42).setBlendMode('ADD');
+    const im = bimg(this, x, y, 'orb').setDepth(43);
+    if (big) { im.setTint(0xffd0a0); im.setScale(im.baseScale * 1.45); }
+    this.orbs.push({ x, y, vx: Math.cos(ang) * sp * dir, vy: Math.sin(ang) * sp, life: 3.6, im, glow, big, r: big ? 20 : 14, t: 0, s0: im.scaleX });
+    sound.sfx(big ? 'whoosh' : 'zap', { pitch: big ? -6 : 7, vol: 0.6 });
+    this.fx.flash.explode(1, x, y);
+  }
+
+  popOrb(i, loud = true) {
+    const o = this.orbs[i];
+    this.fx.pink.explode(8, o.x, o.y); this.fx.sparkle.explode(6, o.x, o.y); this.fx.flash.explode(1, o.x, o.y);
+    if (loud) sound.sfx('zap');
+    o.im.destroy(); o.glow.destroy(); this.orbs.splice(i, 1);
+  }
+
+  updateOrbs(dt, alive, pb, pk) {
+    const p = this.player;
+    for (let i = this.orbs.length - 1; i >= 0; i--) {
+      const o = this.orbs[i];
+      o.t += dt; o.life -= dt; o.x += o.vx * dt; o.y += o.vy * dt;
+      const k = 1 + 0.12 * Math.sin(o.t * 18);
+      o.im.setPosition(o.x, o.y).setScale(o.s0 * k); o.im.rotation += dt * 7;
+      o.glow.setPosition(o.x, o.y).setScale(o.glow.baseScale * (o.big ? 2.3 : 1.6) * k).setAlpha(0.75);
+      if (Math.floor(o.t * 22) !== Math.floor((o.t - dt) * 22)) this.fx.pink.explode(1, o.x - o.vx * 0.03, o.y - o.vy * 0.03);
+      if (o.life <= 0 || this.level.wallAt(o.x, o.y)) { this.popOrb(i, o.life > 0); continue; }
+      if (!alive) continue;
+      if (pk && o.x > pk.x - o.r && o.x < pk.x + pk.w + o.r && o.y > pk.y - o.r && o.y < pk.y + pk.h + o.r) { this.popOrb(i); this.hitstopT = 0.03; continue; }
+      if (o.x > pb.x - o.r && o.x < pb.x + pb.w + o.r && o.y > pb.y - o.r && o.y < pb.y + pb.h + o.r) {
+        if (p.hurt(o.x - o.vx * 0.05)) { this.camera.shake(0.4); this.fx.hit(p.x, p.y - 24); this.hitstopT = 0.05; this.popOrb(i); }
+      }
+    }
+  }
+
   // crossbow bolt
   shoot(x, y, dir) {
     const im = bimg(this, x, y, 'bolt').setDepth(42);
@@ -836,6 +949,7 @@ export class PlayScene extends Phaser.Scene {
       b.im.setPosition(b.x, b.y); b.im.rotation = Math.atan2(b.vy, Math.abs(b.vx)) * b.dir;
       let hit = b.life <= 0;
       const box = { x: b.x - 14, y: b.y - 6, w: 28, h: 12 };
+      if (!hit) for (let j = this.orbs.length - 1; j >= 0; j--) { const o = this.orbs[j]; if (Math.abs(o.x - b.x) < o.r + 14 && Math.abs(o.y - b.y) < o.r + 8) { this.popOrb(j); hit = true; break; } }
       if (!hit) for (const e of this.E.enemies) { if (!e.alive || e.gone) continue; if (rectsOverlap(box, enemyBox(e))) { this.hitEnemy(e, 'shot', b.dir, 2); hit = true; break; } }
       if (!hit) for (const bl of this.E.blocks) { if (!bl.broken && rectsOverlap(box, { x: bl.x, y: bl.y, w: T, h: T })) { this.breakBlock(bl); hit = true; break; } }
       if (!hit) for (const j of this.E.jars) { if (!j.broken && rectsOverlap(box, { x: j.x - 26, y: j.y + 4, w: 52, h: 70 })) { this.breakJar(j); hit = true; break; } }
@@ -895,6 +1009,7 @@ export class PlayScene extends Phaser.Scene {
       this.respawning = false;
       const hearts = full ? p.maxHearts : p.hearts;
       p.reset(this.spawnPoint.x, this.spawnPoint.y);
+      for (let i = this.orbs.length - 1; i >= 0; i--) this.popOrb(i, false);
       p.hearts = hearts;
       p.invuln = 1.2;
       this.hero.img.setScale(1 / this.hero.s);
@@ -921,6 +1036,7 @@ export class PlayScene extends Phaser.Scene {
 
   finish() {
     const p = this.player, S = this.state, G = this.E.goal;
+    if (S.combo > 0) this.endCombo();       // a chain still running at the gate is paid out
     G.reached = true; S.done = true;
     p.won = true;
     if (this.chase) { this.chase.doneT = this.t; sound.sfx('roar', { pitch: -5 }); }

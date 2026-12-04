@@ -2,6 +2,7 @@
 // settings and save data. The shared leaderboard client is js/game/board.js.
 import { input } from '../engine/input.js';
 import { loadProps } from '../art3d/terrain3d.js';
+import { loadScenery } from '../art/photos.js';
 import { loadMonsters } from '../art3d/things3d.js';
 import { sound } from '../game/sound.js';
 import { bimg } from '../engine/view.js';
@@ -243,6 +244,6 @@ export function loadingThen(scene, fn) {
   head(scene, v.centerX, v.centerY, 'Loading…', 44, GOLD).setDepth(9999);
   cam.resetFX();
   // the scenery props and skeleton models download in the background; wait for them here if needed
-  const ready = Promise.race([Promise.all([loadProps(), loadMonsters()]), new Promise((r) => setTimeout(r, 10000))]);
+  const ready = Promise.race([Promise.all([loadProps(), loadMonsters(), loadScenery()]), new Promise((r) => setTimeout(r, 10000))]);
   ready.then(() => scene.time.delayedCall(60, fn));
 }

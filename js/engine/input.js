@@ -1,6 +1,6 @@
 // Unified input: keyboard, gamepad and on-screen touch buttons -> named actions.
 // Call input.poll() once per frame; then read input.down[a], input.pressed[a], input.released[a].
-const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'sprint', 'pause', 'confirm', 'back'];
+const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'sprint', 'dash', 'pause', 'confirm', 'back'];
 
 const KEYMAP = {
   ArrowLeft: ['left'], KeyA: ['left'],
@@ -10,6 +10,7 @@ const KEYMAP = {
   Space: ['jump', 'confirm'], KeyZ: ['jump'], KeyK: ['jump'],
   KeyX: ['attack'], KeyJ: ['attack'], KeyC: ['attack'],
   ShiftLeft: ['sprint'], ShiftRight: ['sprint'], KeyL: ['sprint'],
+  KeyV: ['dash'], KeyE: ['dash'], KeyI: ['dash'],
   Escape: ['pause', 'back'], KeyP: ['pause'], Backspace: ['back'],
   Enter: ['confirm'], NumpadEnter: ['confirm'],
 };
@@ -73,6 +74,7 @@ class Input {
       s.jump = s.jump || b(0);
       s.attack = s.attack || b(2) || b(1);
       s.sprint = s.sprint || b(5) || b(7) || b(4) || b(6);
+      s.dash = s.dash || b(3);
       s.pause = s.pause || b(9);
       s.confirm = s.confirm || b(0) || b(9);
       s.back = s.back || b(1) || b(8);

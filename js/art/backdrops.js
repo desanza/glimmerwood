@@ -1,16 +1,38 @@
 // Parallax backdrop layers per theme, baked as tileable panels.
 // Each layer: { key, p (x parallax), py (y parallax), y (panel top in screen space at base camera), w, h, depth, add?, alpha? }
-import { bake, addTex } from '../engine/view.js';
+import { bake, addTex as addTex0, view } from '../engine/view.js';
+import { photo, photoCount } from './photos.js';
 import { RNG, TAU, rgba, mixHex } from '../engine/util.js';
 import * as P from './paint.js';
-import { islandsImage, PALETTES } from '../art3d/scenery3d.js';
+import { islandsImage as islandsImage0, PALETTES } from '../art3d/scenery3d.js';
 
 const DAYLIGHT = { key: 0xfff0d8, keyI: 2.4, dir: [-600, 900, 700], sky: 0xcfe6ff, ground: 0x7a8aa8, hemiI: 0.95 };
 const DUSKLIGHT = { key: 0xffc08a, keyI: 2.6, dir: [-300, 420, 800], sky: 0xffa8a0, ground: 0x5a3050, hemiI: 0.9 };
 const SEALIGHT = { key: 0xc8f6ff, keyI: 2.2, dir: [-200, 1000, 500], sky: 0x7fd8e8, ground: 0x12405a, hemiI: 1.0 };
 const NIGHTLIGHT = { key: 0xa8b8ff, keyI: 1.7, dir: [520, 800, 620], sky: 0x6a5ad8, ground: 0x1a1440, hemiI: 0.95 };
 
+const SUNSETLIGHT = { key: 0xffd6a0, keyI: 2.7, dir: [-760, 520, 640], sky: 0xc8b4ff, ground: 0x8a6a9a, hemiI: 1.0 };
+
 const W = 1600;
+// Every layer is baked at (or close to) the screen's own resolution, so nothing is an enlarged,
+// soft picture. Pure cloud layers stay at 1x: clouds are soft anyway and cost a lot to paint.
+const SKY_S = view.artScale, FAR_S = Math.min(view.artScale, 1.25), MID_S = view.artScale, CLOUD_S = 1;
+const TIMING = /[?&]timing/.test(location.search);
+let lapT = 0;
+const lap = (label) => { if (!TIMING) return; const t = performance.now(); console.log(`@@bd ${label} ${Math.round(t - lapT)} ms`); lapT = t; };
+const addTex = (scene, key, canvas) => { lap(key); return addTex0(scene, key, canvas); };   // (with ?timing: how long each layer took to paint)
+const islandsImage = (...a) => { if (!TIMING) return islandsImage0(...a); const t = performance.now(), c = islandsImage0(...a); console.log(`@@bd   islands ${Math.round(performance.now() - t)} ms`); return c; };
+
+// A real sky photograph as the farthest layer: a wrap-around strip that drifts very slowly.
+// Returns false (and adds nothing) when the picture has not loaded, so the caller paints a sky.
+function photoSky(scene, L, key, o = {}) {
+  const img = photo(key);
+  if (!img) return false;
+  const w = 2880, h = 760, s = Math.min(1.25, view.artScale * 0.84);
+  addTex(scene, 'bg_skyp', bake(w, h, (g) => { g.drawImage(img, 0, 0, w, h); if (o.paint) o.paint(g, w, h); }, s));
+  L.push({ key: 'bg_skyp', p: o.p ?? 0.035, py: 0, y: -20, w, h, depth: -101, drift: o.drift ?? 3, start: o.start || 0 });
+  return true;
+}
 
 function sky(stops, sun, clouds, stars) {
   return bake(1280, 720, (g) => {
@@ -38,7 +60,7 @@ function sky(stops, sun, clouds, stars) {
         for (let j = 0; j < 6; j++) P.softEllipse(g, x + R.range(-s, s), y + R.range(-s * 0.2, s * 0.2), s * R.range(0.5, 0.9), s * 0.3, clouds.c, clouds.a);
       }
     }
-  }, 0.5);
+  }, SKY_S);
 }
 
 // Backdrops are baked once per theme and kept under theme-specific texture keys.
@@ -46,31 +68,48 @@ const built = {};
 export function makeBackdrop(scene, theme) {
   const t = theme || 'forest';
   const have = built[t];
-  if (have && have.layers.every((L) => scene.textures.exists(L.key))) return have;
+  if (have && have.photos === photoCount() && have.layers.every((L) => scene.textures.exists(L.key))) return have;
+  // only one world's backdrop is kept in memory (the layers are full-resolution now)
+  for (const k of Object.keys(built)) { for (const L of built[k].layers) if (scene.textures.exists(L.key)) scene.textures.remove(L.key); delete built[k]; }
+  lapT = performance.now();
   const bd = buildBackdrop(scene, t);
+  lap('layers painted');
   for (const L of bd.layers) {
     const nk = `${L.key}@${t}`;
     let src = scene.textures.get(L.key).getSourceImage();
-    src = focusBlur(src, L);
+    src = softenFront(src, L);
     addTex(scene, nk, src);
     scene.textures.remove(L.key);
     L.key = nk;
   }
+  lap('registered');
+  bd.photos = photoCount();
   built[t] = bd;
   return bd;
 }
 
-// Camera-like depth of field: far scenery and the leaves right in front of the lens go soft,
-// so the play area reads as the sharp plane. Done once on the baked canvases (free at runtime).
-function focusBlur(src, L) {
-  if (L.fixed || L.ray) return src;
-  const front = L.depth >= 900;
-  const px = (front ? 4.2 : L.p <= 0.1 ? 1.1 : L.p <= 0.35 ? 1.2 : 0.9) * (src.s || 1) * 1.5;
+// Everything behind the play area stays crisp. Only the leaves right in front of the lens are
+// softened a little, dimmed and pushed out towards the edges of the screen, so they frame the
+// picture without covering it: what hangs from the top moves up, what grows from the bottom moves down.
+function softenFront(src, L) {
+  if (!(L.depth >= 900)) return src;
   const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
   const g = c.getContext('2d');
   if (!('filter' in g)) return src;
-  g.filter = `blur(${px.toFixed(1)}px)${front ? ' brightness(0.82) saturate(0.9)' : ''}`;
-  for (const dx of [-src.width, 0, src.width]) g.drawImage(src, dx, 0);   // wrap so the tiling stays seamless
+  L.alpha = Math.min(L.alpha ?? 1, 0.86);
+  const s = src.s || 1, W = src.width, H = src.height, h2 = Math.round(H / 2), up = Math.round(46 * s), down = Math.round(54 * s);
+  let split = false;
+  try {                                   // nothing crosses the middle of the layer: its two halves can move apart
+    const row = src.getContext('2d').getImageData(0, h2, W, 1).data;
+    split = true;
+    for (let i = 3; i < row.length; i += 4) if (row[i] > 8) { split = false; break; }
+  } catch (e) { split = false; }
+  g.filter = `blur(${(1.6 * s).toFixed(1)}px) brightness(0.8) saturate(0.95)`;
+  for (const dx of [-W, 0, W]) {           // wrap so the tiling stays seamless
+    if (split) { g.drawImage(src, 0, 0, W, h2, dx, -up, W, h2); g.drawImage(src, 0, h2, W, H - h2, dx, h2 + down, W, H - h2); }
+    else g.drawImage(src, dx, 0);
+  }
+  if (!split) L.y = (L.y || 0) + 54;
   c.s = src.s; c.ox = src.ox; c.oy = src.oy; c.lw = src.lw; c.lh = src.lh;
   return c;
 }
@@ -98,7 +137,7 @@ function forestBackdrop(scene) {
     g.fillStyle = '#97d2b9'; g.fillRect(0, 470, W, 160);
     const fog = g.createLinearGradient(0, 380, 0, 620); fog.addColorStop(0, rgba('#effff4', 0)); fog.addColorStop(1, rgba('#effff4', 0.75));
     g.fillStyle = fog; g.fillRect(0, 380, W, 240);
-  }, 0.6));
+  }, FAR_S));
   L.push({ key: 'bg_far', p: 0.07, py: 0.04, y: 110, w: W, h: 620, depth: -90 });
 
   addTex(scene, 'bg_tall', bake(W, 980, (g) => {
@@ -112,7 +151,7 @@ function forestBackdrop(scene) {
     for (let x = 0; x < W + 100; x += 120) P.wrap(W, x, 200, (xx) => P.blobCluster(g, xx, R.range(10, 90), R.range(110, 170), '#93cfb7', '#aedfc9', Math.floor(xx) + 77, 8));
     const fog = g.createLinearGradient(0, 560, 0, 980); fog.addColorStop(0, rgba('#e9fff1', 0)); fog.addColorStop(1, rgba('#e9fff1', 0.85));
     g.fillStyle = fog; g.fillRect(0, 560, W, 420);
-  }, 0.7));
+  }, MID_S));
   L.push({ key: 'bg_tall', p: 0.2, py: 0.1, y: -200, w: W, h: 980, depth: -80 });
 
   // light rays (additive, gently swaying)
@@ -137,7 +176,7 @@ function forestBackdrop(scene) {
     g.fillStyle = '#4a9878'; g.fillRect(0, 860, W, 40);
     const fog = g.createLinearGradient(0, 600, 0, 900); fog.addColorStop(0, rgba('#e6fff0', 0)); fog.addColorStop(1, rgba('#e6fff0', 0.55));
     g.fillStyle = fog; g.fillRect(0, 600, W, 300);
-  }, 0.85));
+  }, MID_S));
   L.push({ key: 'bg_mid', p: 0.4, py: 0.2, y: -150, w: W, h: 900, depth: -70 });
 
   addTex(scene, 'bg_near', bake(W, 520, (g) => {
@@ -174,14 +213,16 @@ function forestBackdrop(scene) {
 
 function ruinsBackdrop(scene) {
   const L = [];
-  addTex(scene, 'bg_sky', sky([[0, '#3b2a6b'], [0.35, '#a04a7a'], [0.62, '#ff8a5c'], [0.85, '#ffc46b'], [1, '#ffe3a0']], { x: 640, y: 560, r: 700, c: '#fff1c0', disc: '#fff6da', discR: 70 }, { n: 6, c: '#ffb08a', a: 0.25 }));
-  L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+if (!photoSky(scene, L, 'sky_dusk', { start: 420 })) {
+    addTex(scene, 'bg_sky', sky([[0, '#3b2a6b'], [0.35, '#a04a7a'], [0.62, '#ff8a5c'], [0.85, '#ffc46b'], [1, '#ffe3a0']], { x: 640, y: 560, r: 700, c: '#fff1c0', disc: '#fff6da', discR: 70 }, { n: 6, c: '#ffb08a', a: 0.25 }));
+    L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+  }
   addTex(scene, 'bg_far', bake(W, 620, (g) => {
     const hills = P.ridge(W, 330, 90, 3, [1, 2, 4, 7]);
     const gr = g.createLinearGradient(0, 220, 0, 620); gr.addColorStop(0, '#c86a7a'); gr.addColorStop(1, '#8a4a6a');
     P.fillRidge(g, hills, 620, gr);
     const R = new RNG(8);
-    const far3 = islandsImage(W, 620, 0.6, {
+    const far3 = islandsImage(W, 620, FAR_S, {
       seed: 15, palette: PALETTES.dusk, light: DUSKLIGHT, tint: [214, 120, 128, 0.42],
       islands: [[200, 300, 110, { towers: 2, trees: 1, fall: 0.3 }], [640, 250, 140, { towers: 3, trees: 1, arch: 0.45 }], [1080, 320, 100, { towers: 2, trees: 2, fall: -0.3 }], [1430, 240, 120, { towers: 2, trees: 1 }], [860, 120, 55, { towers: 1, trees: 0 }]],
     });
@@ -189,11 +230,11 @@ function ruinsBackdrop(scene) {
     else for (let i = 0; i < 9; i++) { const x = R.range(0, W); P.wrap(W, x, 60, (xx) => P.pillar(g, xx, 520, R.range(60, 160), R.range(20, 34), '#a8566e', '#c46a80', '#8a4660', i)); }
     const fog = g.createLinearGradient(0, 380, 0, 620); fog.addColorStop(0, rgba('#ffd0a0', 0)); fog.addColorStop(1, rgba('#ffd0a0', 0.55));
     g.fillStyle = fog; g.fillRect(0, 380, W, 240);
-  }, 0.6));
+  }, FAR_S));
   L.push({ key: 'bg_far', p: 0.08, py: 0.04, y: 130, w: W, h: 620, depth: -90 });
   addTex(scene, 'bg_mid', bake(W, 900, (g) => {
     const R = new RNG(12);
-    const mid3 = islandsImage(W, 900, 0.8, {
+    const mid3 = islandsImage(W, 900, MID_S, {
       seed: 19, palette: PALETTES.dusk, light: DUSKLIGHT, tint: [120, 50, 90, 0.3],
       islands: [[220, 520, 190, { towers: 3, trees: 2, fall: 0.35, arch: -0.4 }], [790, 400, 220, { towers: 4, trees: 2, fall: -0.3 }], [1300, 580, 180, { towers: 3, trees: 2, arch: 0.4 }], [1040, 200, 75, { towers: 1, trees: 1 }]],
     });
@@ -209,7 +250,7 @@ function ruinsBackdrop(scene) {
     for (let i = 0; i < 10; i++) { const vx = R.range(0, W); P.wrap(W, vx, 20, (xx) => P.vine(g, xx, R.range(300, 500), R.range(100, 220), '#4a2a3a', '#7a8a3a', Math.floor(xx))); }
     const fog = g.createLinearGradient(0, 620, 0, 900); fog.addColorStop(0, rgba('#ffb88a', 0)); fog.addColorStop(1, rgba('#ffb88a', 0.5));
     g.fillStyle = fog; g.fillRect(0, 620, W, 280);
-  }, 0.8));
+  }, MID_S));
   L.push({ key: 'bg_mid', p: 0.38, py: 0.2, y: -130, w: W, h: 900, depth: -70 });
   addTex(scene, 'bg_ray', bake(260, 900, (g) => P.lightRay(g, 260, 900, '#ffd8a0'), 0.5));
   L.push({ key: 'bg_ray', ray: true, p: 0.12, items: [{ x: 420, r: -0.35, a: 0.4 }, { x: 900, r: -0.3, a: 0.35 }], y: -60, depth: -75 });
@@ -224,13 +265,24 @@ function ruinsBackdrop(scene) {
 
 function festivalBackdrop(scene) {
   const L = [];
-  addTex(scene, 'bg_sky', sky([[0, '#0b0a2a'], [0.45, '#2a1b5e'], [0.8, '#5b2f86'], [1, '#a04a9a']], { x: 1000, y: 150, r: 300, c: '#d9e6ff', disc: '#f4f7ff', discR: 54 }, null, true));
-  L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+  if (photoSky(scene, L, 'sky_night', { p: 0.02, drift: 1.2, paint: (g, w, h) => { g.fillStyle = 'rgba(30,8,74,0.3)'; g.fillRect(0, 0, w, h); } })) {
+    addTex(scene, 'bg_sky', bake(1280, 720, (g) => {          // the moon and its glow, on a clear layer
+      const sg = g.createRadialGradient(1000, 150, 0, 1000, 150, 300);
+      sg.addColorStop(0, rgba('#d9e6ff', 0.95)); sg.addColorStop(0.14, rgba('#d9e6ff', 0.6)); sg.addColorStop(0.45, rgba('#d9e6ff', 0.16)); sg.addColorStop(1, rgba('#d9e6ff', 0));
+      g.fillStyle = sg; g.fillRect(0, 0, 1280, 720);
+      g.fillStyle = '#f4f7ff'; g.beginPath(); g.arc(1000, 150, 54, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(170,186,226,0.4)'; for (const [dx, dy, r] of [[-18, -12, 11], [14, 8, 8], [-4, 22, 6], [22, -20, 5]]) { g.beginPath(); g.arc(1000 + dx, 150 + dy, r, 0, TAU); g.fill(); }
+    }, SKY_S));
+    L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+  } else {
+    addTex(scene, 'bg_sky', sky([[0, '#0b0a2a'], [0.45, '#2a1b5e'], [0.8, '#5b2f86'], [1, '#a04a9a']], { x: 1000, y: 150, r: 300, c: '#d9e6ff', disc: '#f4f7ff', discR: 54 }, null, true));
+    L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+  }
   addTex(scene, 'bg_far', bake(W, 620, (g) => {
     const hills = P.ridge(W, 360, 60, 41, [1, 2, 3, 6]);
     P.fillRidge(g, hills, 620, '#2a1f5a');
     const R = new RNG(4);
-    const far3 = islandsImage(W, 620, 0.6, {
+    const far3 = islandsImage(W, 620, FAR_S, {
       seed: 25, palette: PALETTES.night, light: NIGHTLIGHT, tint: [40, 30, 96, 0.3],
       islands: [[160, 300, 105, { towers: 3, trees: 1 }], [560, 250, 140, { towers: 4, trees: 1, fall: 0.3 }], [1010, 320, 110, { towers: 3, trees: 2 }], [1400, 260, 125, { towers: 3, trees: 1, fall: -0.3 }]],
     });
@@ -246,7 +298,7 @@ function festivalBackdrop(scene) {
         });
       }
     }
-  }, 0.6));
+  }, FAR_S));
   L.push({ key: 'bg_far', p: 0.08, py: 0.04, y: 120, w: W, h: 620, depth: -90 });
   addTex(scene, 'bg_mid', bake(W, 900, (g) => {
     const R = new RNG(31);
@@ -266,7 +318,7 @@ function festivalBackdrop(scene) {
     }
     const fog = g.createLinearGradient(0, 640, 0, 900); fog.addColorStop(0, rgba('#8a5aff', 0)); fog.addColorStop(1, rgba('#8a5aff', 0.35));
     g.fillStyle = fog; g.fillRect(0, 640, W, 260);
-  }, 0.8));
+  }, MID_S));
   L.push({ key: 'bg_mid', p: 0.4, py: 0.2, y: -150, w: W, h: 900, depth: -70 });
   addTex(scene, 'bg_fg', bake(2400, 760, (g) => {
     const R = new RNG(9);
@@ -313,7 +365,10 @@ function island(g, x, y, w, col, under, moss, seed, waterfall) {
 
 function skyBackdrop(scene) {
   const L = [];
-  addTex(scene, 'bg_sky', bake(1280, 720, (g) => {
+  // With the sky photograph the whole world is lit like a golden sunset (purple-pink clouds, warm
+  // stone, lush green); without it, the painted blue day sky and its cooler colours are used.
+  const sunset = photoSky(scene, L, 'sky_sunset', { drift: -2 });   // the low sun stays on the left, where the light comes from
+  if (!sunset) addTex(scene, 'bg_sky', bake(1280, 720, (g) => {
     const gr = g.createLinearGradient(0, 0, 0, 720);
     gr.addColorStop(0, '#2f78d0'); gr.addColorStop(0.45, '#64aef0'); gr.addColorStop(0.8, '#a9d8ff'); gr.addColorStop(1, '#d8efff');
     g.fillStyle = gr; g.fillRect(0, 0, 1280, 720);
@@ -335,17 +390,18 @@ function skyBackdrop(scene) {
       const x = R.range(0, 1280), y = R.range(120, 420), s = R.range(70, 170);
       for (let j = 0; j < 6; j++) P.softEllipse(g, x + R.range(-s, s), y + R.range(-s * 0.15, s * 0.15), s * R.range(0.5, 0.9), s * 0.32, j % 2 ? '#ffffff' : '#e6dcff', 0.5);
     }
-  }, 0.5));
-  L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+  }, SKY_S));
+  if (!sunset) L.push({ key: 'bg_sky', fixed: true, depth: -100 });
+  const cloudA = sunset ? '#f0bfd6' : '#eaf4ff', cloudB = sunset ? '#ffe8da' : '#ffffff', hazeC = sunset ? '#ffc4bc' : '#d6ecff';
 
   addTex(scene, 'bg_far', bake(W, 640, (g) => {
     const R = new RNG(61);
     const col = '#9ebfe6', hi = '#bcd6f2', dark = '#7f9fcc', under = '#8aaad8', moss = '#a8d0b8';
     // floating islands with ruins: real 3D models when available, flat shapes otherwise
-    const far3 = islandsImage(W, 640, 0.6, {
-      seed: 5, palette: PALETTES.day, light: DAYLIGHT, tint: [150, 186, 232, 0.4],
+    const far3 = islandsImage(W, 640, FAR_S, {
+      seed: 5, palette: sunset ? PALETTES.gold : PALETTES.day, light: sunset ? SUNSETLIGHT : DAYLIGHT, tint: sunset ? [214, 150, 206, 0.3] : [150, 186, 232, 0.3],
       islands: [[180, 335, 105, { towers: 2, trees: 1, fall: 0.3 }], [620, 290, 150, { towers: 3, trees: 2, fall: -0.4, arch: 0.5 }], [1100, 355, 95, { towers: 1, trees: 2 }],
-        [1420, 310, 118, { towers: 2, trees: 1, fall: 0.2 }], [900, 170, 58, { towers: 1, trees: 1 }], [380, 150, 48, { towers: 0, trees: 2 }]],
+        [1420, 310, 118, { towers: 2, trees: 1, fall: 0.2, portal: -0.2 }], [900, 170, 58, { towers: 1, trees: 1 }], [380, 150, 48, { towers: 0, trees: 2 }]],
     });
     if (far3) g.drawImage(far3, 0, 0, W, 640);
     else for (const [x, y, w, hh] of [[180, 330, 220, 120], [620, 280, 300, 170], [1100, 350, 200, 100], [1420, 300, 240, 140]]) {
@@ -362,22 +418,22 @@ function skyBackdrop(scene) {
       });
     }
     // cloud sea
-    for (let x = 0; x < W + 80; x += 70) P.wrap(W, x, 110, (xx) => P.blobCluster(g, xx, 560 + R.range(-20, 20), R.range(60, 95), '#eaf4ff', '#ffffff', Math.floor(xx) + 7, 7));
-    g.fillStyle = '#eaf4ff'; g.fillRect(0, 590, W, 60);
-    const haze = g.createLinearGradient(0, 200, 0, 600); haze.addColorStop(0, rgba('#d6ecff', 0)); haze.addColorStop(1, rgba('#d6ecff', 0.45));
+    for (let x = 0; x < W + 80; x += 70) P.wrap(W, x, 110, (xx) => P.blobCluster(g, xx, 560 + R.range(-20, 20), R.range(60, 95), cloudA, cloudB, Math.floor(xx) + 7, 7));
+    g.fillStyle = cloudA; g.fillRect(0, 590, W, 60);
+    const haze = g.createLinearGradient(0, 260, 0, 600); haze.addColorStop(0, rgba(hazeC, 0)); haze.addColorStop(1, rgba(hazeC, 0.34));
     g.fillStyle = haze; g.fillRect(0, 200, W, 400);
-  }, 0.6));
+  }, FAR_S));
   L.push({ key: 'bg_far', p: 0.06, py: 0.03, y: 60, w: W, h: 640, depth: -90 });
 
-  addTex(scene, 'bg_ray', bake(260, 900, (g) => P.lightRay(g, 260, 900, '#fff6d8'), 0.5));
+  addTex(scene, 'bg_ray', bake(260, 900, (g) => P.lightRay(g, 260, 900, sunset ? '#ffdc9c' : '#fff6d8'), 0.5));
   L.push({ key: 'bg_ray', ray: true, p: 0.1, items: [{ x: 180, r: -0.45, a: 0.35 }, { x: 520, r: -0.42, a: 0.28 }, { x: 900, r: -0.48, a: 0.22 }], y: -160, depth: -85 });
 
   addTex(scene, 'bg_mid', bake(W, 940, (g) => {
     const R = new RNG(71);
     const col = '#7f97b5', hi = '#a3b8d0', dark = '#61789a', moss = '#7fb06a', mossHi = '#9ccf7a';
-    const mid3 = islandsImage(W, 940, 0.8, {
-      seed: 9, palette: PALETTES.day, light: DAYLIGHT, tint: [160, 196, 236, 0.16],
-      islands: [[230, 590, 185, { towers: 3, trees: 3, fall: 0.35, arch: -0.45 }], [770, 450, 225, { towers: 4, trees: 3, fall: -0.3 }], [1290, 640, 175, { towers: 2, trees: 4, fall: 0.4, arch: 0.4 }],
+    const mid3 = islandsImage(W, 940, MID_S, {
+      seed: 9, palette: sunset ? PALETTES.gold : PALETTES.day, light: sunset ? SUNSETLIGHT : DAYLIGHT, tint: sunset ? [236, 160, 190, 0.08] : [160, 196, 236, 0.08],
+      islands: [[230, 590, 185, { towers: 3, trees: 3, fall: 0.35, arch: -0.45 }], [770, 450, 225, { towers: 4, trees: 3, fall: -0.3, portal: 0.42 }], [1290, 640, 175, { towers: 2, trees: 4, fall: 0.4, arch: 0.4 }],
         [1030, 240, 78, { towers: 1, trees: 1 }], [470, 250, 68, { towers: 1, trees: 2, fall: 0.2 }]],
     });
     if (mid3) g.drawImage(mid3, 0, 0, W, 940);
@@ -413,20 +469,20 @@ function skyBackdrop(scene) {
       });
     }
     // cloud bank at the bottom
-    for (let x = 0; x < W + 80; x += 60) P.wrap(W, x, 110, (xx) => P.blobCluster(g, xx, 880 + R.range(-25, 15), R.range(60, 90), '#f4f9ff', '#ffffff', Math.floor(xx) + 3, 7));
-    g.fillStyle = '#f4f9ff'; g.fillRect(0, 900, W, 40);
-    const haze = g.createLinearGradient(0, 500, 0, 940); haze.addColorStop(0, rgba('#e8f4ff', 0)); haze.addColorStop(1, rgba('#e8f4ff', 0.4));
+    for (let x = 0; x < W + 80; x += 60) P.wrap(W, x, 110, (xx) => P.blobCluster(g, xx, 880 + R.range(-25, 15), R.range(60, 90), sunset ? '#f6cfdc' : '#f4f9ff', sunset ? '#fff0e4' : '#ffffff', Math.floor(xx) + 3, 7));
+    g.fillStyle = sunset ? '#f6cfdc' : '#f4f9ff'; g.fillRect(0, 900, W, 40);
+    const haze = g.createLinearGradient(0, 600, 0, 940); haze.addColorStop(0, rgba(sunset ? '#ffd0c4' : '#e8f4ff', 0)); haze.addColorStop(1, rgba(sunset ? '#ffd0c4' : '#e8f4ff', 0.3));
     g.fillStyle = haze; g.fillRect(0, 500, W, 440);
-  }, 0.8));
+  }, MID_S));
   L.push({ key: 'bg_mid', p: 0.3, py: 0.16, y: -170, w: W, h: 940, depth: -70 });
 
   addTex(scene, 'bg_near', bake(W, 420, (g) => {
     const R = new RNG(83);
-    for (let x = 0; x < W + 100; x += 80) P.wrap(W, x, 130, (xx) => P.blobCluster(g, xx, 300 + R.range(-30, 30), R.range(70, 110), '#ffffff', '#ffffff', Math.floor(xx) + 11, 8));
-    g.fillStyle = '#ffffff'; g.fillRect(0, 330, W, 90);
+    for (let x = 0; x < W + 100; x += 80) P.wrap(W, x, 130, (xx) => P.blobCluster(g, xx, 300 + R.range(-30, 30), R.range(70, 110), sunset ? '#fbdbe4' : '#ffffff', sunset ? '#fff4ea' : '#ffffff', Math.floor(xx) + 11, 8));
+    g.fillStyle = sunset ? '#fbdbe4' : '#ffffff'; g.fillRect(0, 330, W, 90);
     // a few distant mossy stumps poking out of the clouds
     for (let i = 0; i < 4; i++) { const x = R.range(0, W); P.wrap(W, x, 60, (xx) => { P.pillar(g, xx, 300, R.range(90, 160), R.range(40, 60), '#8796ac', '#a6b4c6', '#6a7a92', i + 40); g.fillStyle = '#86c05a'; g.beginPath(); g.ellipse(xx, 300 - 150, 34, 10, 0, 0, TAU); g.fill(); }); }
-  }, 0.75));
+  }, CLOUD_S));
   L.push({ key: 'bg_near', p: 0.55, py: 0.4, y: 470, w: W, h: 420, depth: -60, alpha: 0.92 });
 
   addTex(scene, 'bg_fg', bake(2400, 760, (g) => {
@@ -460,25 +516,25 @@ function coastBackdrop(scene) {
     const R = new RNG(5);
     for (let i = 0; i < 26; i++) P.softEllipse(g, R.range(0, 1280), R.range(-10, 70), R.range(60, 200), R.range(10, 26), '#f4fffb', R.range(0.18, 0.4));
     for (let i = 0; i < 14; i++) P.softEllipse(g, R.range(0, 1280), R.range(200, 640), R.range(120, 300), R.range(50, 110), i % 2 ? '#2a9ac4' : '#145c8c', 0.22);
-  }, 0.5));
+  }, SKY_S));
   L.push({ key: 'bg_sky', fixed: true, depth: -100 });
 
   addTex(scene, 'bg_far', bake(W, 640, (g) => {
-    const far3 = islandsImage(W, 640, 0.6, {
+    const far3 = islandsImage(W, 640, FAR_S, {
       seed: 35, palette: PALETTES.sea, light: SEALIGHT, tint: [24, 110, 160, 0.56],
       islands: [[200, 330, 120, { towers: 3, trees: 1 }], [640, 380, 150, { towers: 4, trees: 2, arch: 0.4 }], [1090, 300, 110, { towers: 2, trees: 2 }], [1420, 400, 130, { towers: 3, trees: 1 }]],
     });
     if (far3) g.drawImage(far3, 0, 0, W, 640);
     const hills = P.ridge(W, 520, 50, 9, [1, 2, 5]);
     P.fillRidge(g, hills, 640, 'rgba(14,74,110,0.85)');
-  }, 0.6));
+  }, FAR_S));
   L.push({ key: 'bg_far', p: 0.06, py: 0.05, y: 90, w: W, h: 640, depth: -90 });
 
   addTex(scene, 'bg_ray', bake(260, 900, (g) => P.lightRay(g, 260, 900, '#d8fff6'), 0.5));
   L.push({ key: 'bg_ray', ray: true, p: 0.12, items: [{ x: 140, r: -0.22, a: 0.34 }, { x: 430, r: -0.12, a: 0.26 }, { x: 760, r: -0.2, a: 0.3 }, { x: 1080, r: -0.1, a: 0.22 }, { x: 1400, r: -0.24, a: 0.28 }], y: -200, depth: -85 });
 
   addTex(scene, 'bg_mid', bake(W, 940, (g) => {
-    const mid3 = islandsImage(W, 940, 0.8, {
+    const mid3 = islandsImage(W, 940, MID_S, {
       seed: 39, palette: PALETTES.sea, light: SEALIGHT, tint: [20, 96, 140, 0.34],
       islands: [[260, 600, 190, { towers: 4, trees: 3, arch: -0.4 }], [820, 500, 220, { towers: 4, trees: 3 }], [1320, 660, 180, { towers: 3, trees: 3, arch: 0.4 }]],
     });
@@ -488,7 +544,7 @@ function coastBackdrop(scene) {
     for (let i = 0; i < 26; i++) { const x = R.range(0, W), h = R.range(180, 520); P.wrap(W, x, 40, (xx) => { g.strokeStyle = i % 2 ? 'rgba(20,110,110,0.75)' : 'rgba(30,140,120,0.7)'; g.lineWidth = R.range(6, 12); g.lineCap = 'round'; g.beginPath(); g.moveTo(xx, 940); g.bezierCurveTo(xx + 40, 940 - h * 0.35, xx - 40, 940 - h * 0.7, xx + R.range(-20, 20), 940 - h); g.stroke(); }); }
     const fog = g.createLinearGradient(0, 560, 0, 940); fog.addColorStop(0, rgba('#0f4a78', 0)); fog.addColorStop(1, rgba('#0f4a78', 0.6));
     g.fillStyle = fog; g.fillRect(0, 560, W, 380);
-  }, 0.8));
+  }, MID_S));
   L.push({ key: 'bg_mid', p: 0.3, py: 0.16, y: -150, w: W, h: 940, depth: -70 });
 
   addTex(scene, 'bg_fg', bake(2400, 760, (g) => {
@@ -508,7 +564,7 @@ function cryptBackdrop(scene) {
     g.fillStyle = gr; g.fillRect(0, 0, 1280, 720);
     const R = new RNG(3);
     for (let i = 0; i < 16; i++) P.softEllipse(g, R.range(0, 1280), R.range(260, 700), R.range(120, 320), R.range(50, 120), i % 2 ? '#3a2a7a' : '#1f6a7a', 0.16);
-  }, 0.5));
+  }, SKY_S));
   L.push({ key: 'bg_sky', fixed: true, depth: -100 });
 
   addTex(scene, 'bg_far', bake(W, 640, (g) => {
@@ -531,7 +587,7 @@ function cryptBackdrop(scene) {
     }
     const fog = g.createLinearGradient(0, 380, 0, 640); fog.addColorStop(0, rgba('#2a8a9a', 0)); fog.addColorStop(1, rgba('#2a8a9a', 0.42));
     g.fillStyle = fog; g.fillRect(0, 380, W, 260);
-  }, 0.6));
+  }, FAR_S));
   L.push({ key: 'bg_far', p: 0.07, py: 0.04, y: 60, w: W, h: 640, depth: -90 });
 
   addTex(scene, 'bg_ray', bake(260, 900, (g) => P.lightRay(g, 260, 900, '#a8c8ff'), 0.5));
@@ -552,7 +608,7 @@ function cryptBackdrop(scene) {
     for (let i = 0; i < 9; i++) { const x = R.range(0, W), len = R.range(120, 380); P.wrap(W, x, 20, (xx) => { g.setLineDash([10, 7]); g.beginPath(); g.moveTo(xx, 0); g.lineTo(xx + R.range(-10, 10), len); g.stroke(); g.setLineDash([]); }); }
     const fog = g.createLinearGradient(0, 600, 0, 940); fog.addColorStop(0, rgba('#3a2a8a', 0)); fog.addColorStop(1, rgba('#3a2a8a', 0.5));
     g.fillStyle = fog; g.fillRect(0, 600, W, 340);
-  }, 0.8));
+  }, MID_S));
   L.push({ key: 'bg_mid', p: 0.32, py: 0.18, y: -150, w: W, h: 940, depth: -70 });
 
   addTex(scene, 'bg_fg', bake(2400, 760, (g) => {

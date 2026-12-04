@@ -325,19 +325,26 @@ function bowPickup() {
 
 // Animated monsters from model files (KayKit skeletons, CC0): the walk cycle and a hit pose are
 // rendered into a sprite sheet once the model has loaded. Until then levels use a drawn stand-in.
-function glbSheet(game, key, gltf, px, k = 1) {
+// frames: [[clip name, time in seconds], ...]; by default 8 steps of the walk and one hit pose.
+// o.show: non-skinned parts to keep (a hat, say); o.fh / o.oy: a taller frame.
+function glbSheet(game, key, gltf, px, k = 1, o = {}) {
   const model = gltf.scene; model.scale.setScalar(px * k);
-  model.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; if (!o.isSkinnedMesh) o.visible = false; } });
+  model.traverse((m) => { if (m.isMesh) { m.frustumCulled = false; if (!m.isSkinnedMesh) m.visible = !!(o.show && o.show.test(m.name)); } });
   const holder = new THREE.Group(); holder.add(model); holder.rotation.y = Math.PI / 2 - 0.45;
   const mixer = new THREE.AnimationMixer(model);
   const clip = (n) => THREE.AnimationClip.findByName(gltf.animations, n);
-  const walk = mixer.clipAction(clip('Walking_A') || clip('Running_A')), hit = mixer.clipAction(clip('Hit_A') || clip('Walking_A'));
-  for (const a of [walk, hit]) { a.play(); a.setEffectiveTimeScale(0); }
-  const W8 = 8;
-  sheet3d(game, key, Math.round(100 * k), Math.round(116 * k), W8 + 1, Math.round(50 * k), Math.round(110 * k), (i) => {
-    const isHit = i === W8;
-    walk.setEffectiveWeight(isHit ? 0 : 1); hit.setEffectiveWeight(isHit ? 1 : 0);
-    walk.time = (i / W8) * walk.getClip().duration; hit.time = 0.14;
+  let frames = o.frames;
+  if (!frames) {
+    const walk = clip('Walking_A') ? 'Walking_A' : 'Running_A', dur = clip(walk).duration;
+    frames = []; for (let i = 0; i < 8; i++) frames.push([walk, (i / 8) * dur]); frames.push([clip('Hit_A') ? 'Hit_A' : walk, 0.14]);
+  }
+  const acts = {};
+  for (const [name] of frames) if (!acts[name] && clip(name)) { const a = mixer.clipAction(clip(name)); a.play(); a.setEffectiveTimeScale(0); a.setEffectiveWeight(0); acts[name] = a; }
+  const fh = o.fh || 116, oy = o.oy || 110;
+  sheet3d(game, key, Math.round(100 * k), Math.round(fh * k), frames.length, Math.round(50 * k), Math.round(oy * k), (i) => {
+    const [name, time] = frames[i];
+    for (const n in acts) acts[n].setEffectiveWeight(n === name ? 1 : 0);
+    if (acts[name]) acts[name].time = Math.min(time, acts[name].getClip().duration - 0.001);
     mixer.update(0);
     return holder;
   }, { pitch: 0.1, scale: k > 1 ? view.artScale : undefined });
@@ -350,7 +357,7 @@ export function loadMonsters(game) {
   if (game) gameRef = game;
   if (monstersLoading) return monstersLoading;
   if (/[?&]art2d/.test(location.search) || !getRenderer()) return (monstersLoading = Promise.resolve(false));
-  monstersLoading = Promise.all([['skeleton3d', 'Skeleton_Minion', 39], ['skeletonW3d', 'Skeleton_Warrior', 44]].map(([key, file, px]) => new Promise((resolve) => {
+  monstersLoading = Promise.all([['skeleton3d', 'Skeleton_Minion', 39], ['skeletonW3d', 'Skeleton_Warrior', 44], ['skeletonM3d', 'Skeleton_Mage', 40]].map(([key, file, px]) => new Promise((resolve) => {
     new GLTFLoader().load(new URL(`../../assets/models/${file}.glb`, import.meta.url).href,
       (gltf) => { monsterFiles.push({ key, gltf, px }); resolve(true); }, undefined, () => resolve(false));
   })));
@@ -359,7 +366,14 @@ export function loadMonsters(game) {
 export function renderMonsterSheets() {
   if (!gameRef) return;
   for (const m of monsterFiles.splice(0)) {
-    try { glbSheet(gameRef, m.key, m.gltf, m.px); if (m.key === 'skeletonW3d') glbSheet(gameRef, 'boss3d', m.gltf, m.px, 1.85); } catch (e) { console.warn('monster sheet failed', m.key, e); }
+    try {
+      if (m.key === 'skeletonM3d') {
+        // the Bone Mage: frames 0-3 idle, 4-7 casting, 8 hit
+        glbSheet(gameRef, m.key, m.gltf, m.px, 1, { show: /Hat/, fh: 140, oy: 134, frames: [['Idle', 0], ['Idle', 0.27], ['Idle', 0.54], ['Idle', 0.8], ['Spellcast_Shoot', 0.08], ['Spellcast_Shoot', 0.26], ['Spellcast_Shoot', 0.42], ['Spellcast_Shoot', 0.6], ['Hit_A', 0.14]] });
+      } else {
+        glbSheet(gameRef, m.key, m.gltf, m.px); if (m.key === 'skeletonW3d') glbSheet(gameRef, 'boss3d', m.gltf, m.px, 1.85);
+      }
+    } catch (e) { console.warn('monster sheet failed', m.key, e); }
   }
 }
 

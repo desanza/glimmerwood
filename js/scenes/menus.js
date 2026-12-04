@@ -336,13 +336,13 @@ export class TitleScene extends Phaser.Scene {
     P.add(this.add.rectangle(0, 54, 554, 2, 0xffd98a, 0.25));
     P.add(head(this, -270, 78, 'Controls', 24, GOLD, { ox: 0 }));
     if (view.isTouch) {
-      P.add(body(this, -270, 146, 'Use the on-screen buttons:\n◀ ▶  run        ⬆  jump (tap again in the air and hold to glide)\n✊  punch        II  pause', 17, CREAM, { ox: 0, align: 'left', weight: '600', extra: { lineSpacing: 8 } }));
+      P.add(body(this, -270, 146, 'Use the on-screen buttons:\n◀ ▶  run        ⬆  jump (tap again in the air and hold to glide)\n✊  attack        »  dash        II  pause', 17, CREAM, { ox: 0, align: 'left', weight: '600', extra: { lineSpacing: 8 } }));
     } else {
       const L = [['Run', '← →  or  A D'], ['Jump', 'Space,  ↑  or  W'], ['Glide', 'jump again in the air, hold'], ['Wall-jump', 'jump off a wall'], ['Sprint', 'hold Shift']];
-      const R = [['Punch', 'X'], ['Punch up', 'hold ↑ and press X'], ['Ground pound', '↓ + X in the air'], ['Pause', 'Esc  or  P'], ['Fullscreen', 'F']];
+      const R = [['Attack', 'X'], ['Strike up', 'hold ↑ and press X'], ['Ground pound', '↓ + X in the air'], ['Dash', 'V  or  E'], ['Pause', 'Esc  or  P'], ['Fullscreen', 'F']];
       const cell = (x, y, k, v, kw) => { P.add(body(this, x, y, k, 15.5, '#ffd98a', { ox: 0, weight: '800' })); P.add(body(this, x + kw, y, v, 15.5, CREAM, { ox: 0, weight: '600' })); };
-      L.forEach(([k, v], i) => cell(-270, 112 + i * 24, k, v, 92));
-      R.forEach(([k, v], i) => cell(24, 112 + i * 24, k, v, 116));
+      L.forEach(([k, v], i) => cell(-270, 110 + i * 22, k, v, 92));
+      R.forEach(([k, v], i) => cell(24, 110 + i * 22, k, v, 116));
     }
     const back = woodButton(this, 0, 270, 'Back', () => this.show('main'), { w: 210, h: 54, size: 25, icon: 'm_ico_back' });
     P.add(back);

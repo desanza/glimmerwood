@@ -19,6 +19,10 @@ export const SWIM = { maxX: 255, accel: 1150, drag: 520, up: 235, down: 250, sin
 
 const ATTACK_TIME = { none: 0.27, blade: 0.34, bow: 0.3 };
 
+// dash (dodge-roll): a short, fast burst. Moya cannot be hurt while it lasts, monsters she passes
+// through take a hit, and it works once per jump in the air.
+export const DASH = { speed: 900, time: 0.2, cool: 0.45, safe: 0.1 };
+
 export class Player {
   constructor(scene, x, y) {
     this.scene = scene;
@@ -42,6 +46,7 @@ export class Player {
     this.wallSliding = false; this.wallDir = 0; this.wallLock = 0;
     this.punchT = -1; this.punchCool = 0; this.punchUp = false; this.punchHits = new Set();
     this.pounding = false; this.poundHang = 0;
+    this.dashT = -1; this.dashBuf = 0; this.dashCool = 0; this.dashSafe = 0; this.dashDir = 1; this.airDash = true; this.dashHits = new Set();
     this.invuln = 0; this.hurtT = 0; this.dead = false; this.deadT = 0; this.won = false; this.wonT = 0;
     this.dropT = 0; this.dropThrough = false;
     this.moveX = 0; this.sprint = false; this.down = false; this.up = false;
@@ -63,6 +68,7 @@ export class Player {
     if (input.pressed.jump) this.jumpBuf = PHYS.buffer;
     this.jumpHeld = input.down.jump;
     if (input.pressed.attack) this.attackBuf = 0.12;
+    if (input.pressed.dash) this.dashBuf = 0.14;
   }
 
   touchingWall(level, dir) {
@@ -78,6 +84,37 @@ export class Player {
 
     this.coyote -= dt; this.jumpBuf -= dt; this.attackBuf -= dt; this.wallLock -= dt;
     this.invuln -= dt; this.punchCool -= dt; this.hurtT -= dt; this.dropT -= dt;
+    this.dashBuf -= dt; this.dashCool -= dt; this.dashSafe -= dt;
+
+    // ---- dash ----
+    if (this.dashBuf > 0 && this.dashT < 0 && this.dashCool <= 0 && this.hurtT <= 0 && !this.pounding && !this.autoRun && !this.won
+        && (this.onGround || this.airDash || this.swim)) {
+      this.dashBuf = 0; this.dashT = 0; this.dashHits.clear();
+      this.dashDir = this.moveX !== 0 ? this.moveX : (this.wallSliding ? -this.wallDir : this.facing);
+      this.facing = this.dashDir;
+      if (!this.onGround && !this.swim) this.airDash = false;
+      if (this.wallSliding) sound.loop('wallslide', false);
+      this.punchT = -1; this.gliding = false; this.wallSliding = false; this.jumping = false; this.padLaunch = false;
+      this.anim.squash = 0.82;
+      sound.sfx('whoosh', { pitch: 5, vol: 0.9 }); sound.sfx('glide_open', { pitch: 7, vol: 0.5 });
+      this.scene.fx.dashStart(this.x, this.y - 22, this.dashDir);
+    }
+    if (this.dashT >= 0) {                 // straight ahead, no gravity, until time is up or a wall stops it
+      this.dashT += dt;
+      this.vx = this.dashDir * DASH.speed; this.vy = 0;
+      this.dropThrough = false;
+      if (this.onGround && this.ground && typeof this.ground === 'object') { this.x += this.ground.dx; this.y += this.ground.dy; }   // still carried by a moving platform
+      const wall = level.moveX(this, this.vx * dt);
+      if (this.onGround && !this.swim) {       // a ground dash hugs the floor, and leaves it at a ledge
+        const hy = level.moveY(this, 3);
+        if (hy && hy !== 'ceil') this.ground = hy; else { this.y -= 3; this.onGround = false; this.ground = null; }
+      }
+      if (wall || this.dashT >= DASH.time) {
+        this.dashT = -1; this.dashCool = DASH.cool; this.dashSafe = DASH.safe;
+        this.vx = wall ? 0 : this.dashDir * (this.swim ? SWIM.maxX : PHYS.runMax);
+      }
+      return;
+    }
 
     // ---- attack ----
     if (this.attackBuf > 0 && this.punchCool <= 0 && this.punchT < 0 && !this.pounding && this.hurtT <= 0) {
@@ -167,7 +204,7 @@ export class Player {
     const wasSliding = this.wallSliding;
     this.wallSliding = false;
     if (!this.onGround && this.vy > 0 && !this.pounding && this.moveX !== 0 && this.wallLock <= 0 && this.touchingWall(level, this.moveX)) {
-      this.wallSliding = true; this.wallDir = this.moveX; this.facing = -this.moveX; this.gliding = false;
+      this.wallSliding = true; this.wallDir = this.moveX; this.facing = -this.moveX; this.gliding = false; this.airDash = true;
       if (this.vy > PHYS.wallSlide) this.vy = approach(this.vy, PHYS.wallSlide, 6000 * dt);
     }
     if (this.wallSliding !== wasSliding) sound.loop('wallslide', this.wallSliding, { vol: 0.6 });
@@ -203,7 +240,7 @@ export class Player {
     } else if (dy !== 0) {
       this.onGround = false; this.ground = null;
     }
-    if (this.onGround) { this.coyote = PHYS.coyote; this.airT = 0; }
+    if (this.onGround) { this.coyote = PHYS.coyote; this.airT = 0; this.airDash = true; }
     else { this.airT += dt; this.peakVy = Math.max(this.peakVy, this.vy); }
 
     if (this.onGround && this.ground && typeof this.ground === 'object' && !this.ground.active) { this.onGround = false; this.ground = null; }
@@ -245,6 +282,7 @@ export class Player {
 
   launch(v) { // bounce pad / stomp bounce
     this.vy = -v; this.jumping = false; this.padLaunch = true; this.onGround = false; this.ground = null; this.gliding = false; this.pounding = false;
+    this.airDash = true; this.dashT = -1;
     this.anim.squash = 1.3;
   }
 
@@ -264,11 +302,11 @@ export class Player {
   }
 
   hurt(fromX) {
-    if (this.invuln > 0 || this.dead || this.won) return false;
+    if (this.invuln > 0 || this.dashT >= 0 || this.dashSafe > 0 || this.dead || this.won) return false;
     this.hearts -= 1;
     this.invuln = 1.4; this.hurtT = 0.35;
     const dir = Math.sign(this.x - fromX) || -this.facing;
-    this.vx = dir * 330; this.vy = -560; this.onGround = false; this.gliding = false; this.pounding = false; this.punchT = -1;
+    this.vx = dir * 330; this.vy = -560; this.onGround = false; this.gliding = false; this.pounding = false; this.punchT = -1; this.dashT = -1;
     sound.sfx('hurt');
     if (this.hearts <= 0) this.die();
     return true;
@@ -276,7 +314,7 @@ export class Player {
 
   die() {
     if (this.dead) return;
-    this.dead = true; this.deadT = 0; this.vx = 0; this.vy = 0;
+    this.dead = true; this.deadT = 0; this.vx = 0; this.vy = 0; this.dashT = -1;
     sound.loop('glide', false); sound.loop('wallslide', false);
     sound.sfx('death');
   }
@@ -304,6 +342,7 @@ export class Player {
     let state;
     if (this.dead || this.hurtT > 0) state = 'hurt';
     else if (this.won) state = this.onGround ? 'win' : 'jump';
+    else if (this.dashT >= 0) state = 'dash';
     else if (this.swim && !this.onGround) state = 'swim';
     else if (this.pounding) state = 'pound';
     else if (this.wallSliding) state = 'wall';
@@ -334,6 +373,7 @@ export class Player {
     if (this.onGround && state === 'run') lean = (this.vx / PHYS.runMax) * 0.1 * this.facing + (this.sprint ? 0.1 : 0);
     else if (!this.onGround && !this.wallSliding) lean = clamp(this.vx / PHYS.runMax, -1, 1) * 0.06 * this.facing;
     if (state === 'skid') lean = -0.18;
+    if (state === 'dash') lean = 0.46;
     A.lean = damp(A.lean, lean, 12, dt);
     // blink
     A.blinkT -= dt;
@@ -356,6 +396,7 @@ export class Player {
       switch (state) {
         case 'run': lx = -5 - u * (this.sprint ? 44 : 38); ly = -38 + u * (this.sprint ? 4 : 9) + Math.sin(u * 4 - t * 14) * 4 * u; break;
         case 'skid': lx = -5 + u * 16; ly = -38 + u * 22; break;
+        case 'dash': lx = -5 - u * 48; ly = -38 + u * 3; break;
         case 'swim': lx = -5 - u * 40; ly = -40 - u * 4 + Math.sin(u * 4 - t * 5) * 5 * u; break;
         case 'jump': lx = -5 - u * 16; ly = -38 + u * 32 - Math.sin(u * 3) * 4; break;
         case 'fall': lx = -5 - u * 13; ly = -38 - u * 34 + Math.sin(t * 18 + u * 3) * 3 * u; break;
@@ -392,6 +433,8 @@ export class Player {
       glide: this.glideAmt, lookY: clamp(this.vy / 900, -1, 1) * 1.2,
       swimTilt: this.swim ? clamp(this.vy / 260, -1, 1) : 0, stroke: this.strokeT || 0,
       weapon: this.weapon || 'none', dead: this.dead,
+      dash: this.dashT >= 0 ? Math.min(1, this.dashT / DASH.time) : -1,          // progress of the dash, -1 when not dashing
+      dashK: this.dashT >= 0 ? Math.min(1, this.dashT / DASH.time) : undefined,   // the same 0..1, the name the hero renderer reads
       tail: this.tail.map((p) => ({ x: p.x - this.x, y: p.y - this.y })),
     };
   }

@@ -76,6 +76,11 @@
     Cache-Control = "public, max-age=3600"
 
 [[headers]]
+  for = "/assets/textures/*"
+  [headers.values]
+    Cache-Control = "public, max-age=3600"
+
+[[headers]]
   for = "/lib/*"
   [headers.values]
     Cache-Control = "public, max-age=86400"

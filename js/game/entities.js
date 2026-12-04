@@ -38,6 +38,9 @@ export function spawnEntities(scene, level) {
       case 'flyerV': E.enemies.push(makeEnemy(scene, 'whirlie', x, y, { axis: 'y', still })); break;
       case 'skeleton': E.enemies.push(makeEnemy(scene, 'skeleton', x, groundY, { key: scene.textures.exists('skeleton3d') ? 'skeleton3d' : 'skeleton' })); break;
       case 'skeletonW': E.enemies.push(makeEnemy(scene, 'skeletonW', x, groundY, { key: scene.textures.exists('skeletonW3d') ? 'skeletonW3d' : 'skeleton' })); break;
+      case 'mage': E.enemies.push(makeEnemy(scene, 'mage', x, groundY, { key: scene.textures.exists('skeletonM3d') ? 'skeletonM3d' : 'skeleton' })); break;
+      case 'jellyH': E.enemies.push(makeEnemy(scene, 'jelly', x, y, { axis: 'x' })); break;
+      case 'urchinV': E.enemies.push(makeEnemy(scene, 'urchin', x, y, { axis: 'y', range: 78 })); break;
       case 'boss': E.enemies.push(makeEnemy(scene, 'boss', x, groundY, { key: scene.textures.exists('boss3d') ? 'boss3d' : scene.textures.exists('skeletonW3d') ? 'skeletonW3d' : 'skeleton' })); break;
       case 'blade': case 'bow': {
         const glow = bimg(scene, x, y, s.type === 'blade' ? 'glowCyan' : 'glowOrange').setDepth(29).setBlendMode('ADD');
@@ -140,13 +143,19 @@ function makeEnemy(scene, kind, x, y, opts = {}) {
   if (kind === 'skeletonW') { e.w = 42; e.h = 70; e.speed = 54; e.spiky = false; e.hp = 3; e.walkFrames = 8; e.hitFrame = 8; e.stride = 7; e.bones = true; }
   // the Bone Captain: a giant skeleton that hunts the player, shrugs off hits and leaps
   if (kind === 'boss') {
-    e.w = 74; e.h = 132; e.speed = 82; e.spiky = false; e.hp = 18; e.maxHp = 18; e.walkFrames = 8; e.hitFrame = 8; e.stride = 13; e.bones = true;
+    e.w = 74; e.h = 132; e.speed = 82; e.spiky = false; e.hp = 26; e.maxHp = 26; e.throwT = 4; e.walkFrames = 8; e.hitFrame = 8; e.stride = 13; e.bones = true;
     e.boss = true; e.name = 'THE BONE CAPTAIN'; e.leapT = 3.2; e.windT = 0; e.homeX = x;
     if (opts.key !== 'boss3d') sp.setScale(sp.baseScale * 1.85);
   }
+  // the Bone Mage stands its ground and throws slow bolts of bone-fire at the player
+  if (kind === 'mage') {
+    e.w = 36; e.h = 66; e.speed = 0; e.spiky = false; e.hp = 2; e.bones = true; e.mage = true; e.hitFrame = 8;
+    e.castCool = 1.1 + Math.random() * 0.6; e.castT = 0; e.frame = 0; e.faceDir = -1;
+    if (opts.key !== 'skeletonM3d') e.plain = true;
+  }
   if (opts.key && !/3d$/.test(opts.key)) { e.walkFrames = 4; e.hitFrame = 0; }       // drawn fallback sheet
-  if (kind === 'urchin') { e.w = 36; e.h = 36; e.flying = true; e.spiky = true; e.baseX = x; e.baseY = y; e.axis = 'x'; e.range = 0; e.frames = 3; e.fps = 3; e.sway = 0.25; }
-  if (kind === 'jelly') { e.w = 34; e.h = 38; e.flying = true; e.spiky = false; e.baseX = x; e.baseY = y; e.axis = 'y'; e.range = 96; e.frames = 3; e.fps = 4; e.rate = 0.7; e.sway = 0.6; }
+  if (kind === 'urchin') { e.w = 36; e.h = 36; e.flying = true; e.spiky = true; e.baseX = x; e.baseY = y; e.axis = opts.axis || 'x'; e.range = opts.range || 0; e.frames = 3; e.fps = 3; e.sway = 0.25; e.rate = 0.8; }
+  if (kind === 'jelly') { e.w = 34; e.h = 38; e.flying = true; e.spiky = false; e.baseX = x; e.baseY = y; e.axis = opts.axis || 'y'; e.range = opts.axis === 'x' ? 120 : 96; e.frames = 3; e.fps = 4; e.rate = 0.7; e.sway = 0.6; }
   if (opts.still) e.speed = 0;
   e.vx = -e.speed || 0;
   return e;
@@ -189,10 +198,12 @@ export function updateEnemy(e, dt, level) {
     const hy2 = level.moveY(bd, e.vy * dt); if (hy2 && e.vy > 0) e.vy = 0;
     e.x = bd.x; e.y = bd.y;
     sp.setFrame(e.hitFrame || 0); sp.x = e.x; sp.y = e.y;
+    if (e.mage) { e.castT = 0; e.castCool = Math.max(e.castCool, 0.9); }
     if (e.hitT <= 0) restTint(e);
     return;
   }
   if (e.boss) bossBrain(e, dt);
+  else if (e.mage) mageBrain(e, dt);
   else if (e.bones) {
     // skeletons notice the player and come for them (but never walk off a ledge)
     const d = e.targetX === undefined ? 999 : e.targetX - e.x;
@@ -214,9 +225,28 @@ export function updateEnemy(e, dt, level) {
     if (!level.groundAt(ahead, e.y)) e.vx = -e.vx;
   }
   e.dist += Math.abs(e.vx) * dt;
-  sp.setFrame(e.windT > 0 ? (e.hitFrame || 0) : Math.floor(e.dist / (e.stride || 9)) % (e.walkFrames || 4));
+  if (e.mage) sp.setFrame(e.plain ? Math.floor(e.t * 3) % 4 : e.frame);
+  else sp.setFrame(e.windT > 0 ? (e.hitFrame || 0) : Math.floor(e.dist / (e.stride || 9)) % (e.walkFrames || 4));
   if (e.vx !== 0) sp.setFlipX(e.vx < 0); else if (e.faceDir) sp.setFlipX(e.faceDir < 0);
   sp.x = e.x; sp.y = e.y;
+}
+
+// The Bone Mage: faces the player and, when it can see them, raises its arms for a moment and lets
+// a bolt go (the scene makes the bolt when e.fire is set). e.sees / e.targetX come from the scene.
+function mageBrain(e, dt) {
+  e.vx = 0;
+  if (e.targetX !== undefined) e.faceDir = e.targetX < e.x ? -1 : 1;
+  if (e.castT > 0) {
+    const before = e.castT;
+    e.castT -= dt;
+    e.frame = 4 + Math.min(3, Math.floor((1 - e.castT / 0.62) * 4));
+    if (before > 0.22 && e.castT <= 0.22) e.fire = true;          // the bolt leaves near the end of the gesture
+    if (e.castT <= 0) e.castCool = 1.75 + Math.random() * 0.3;    // with the gesture, a bolt about every 2.5 s
+    return;
+  }
+  e.frame = Math.floor(e.t * 4) % 4;
+  if (e.sees) { e.castCool -= dt; if (e.castCool <= 0) { e.castT = 0.62; e.casting = true; } }
+  else e.castCool = Math.max(e.castCool, 0.7);
 }
 
 // The boss walks at the player, speeds up when hurt, and every few seconds crouches and leaps:
@@ -236,6 +266,9 @@ function bossBrain(e, dt) {
   }
   e.leapT -= dt;
   if (e.leapT <= 0 && e.onGround && Math.abs(d) < 640) { e.windT = 0.55; if (sp.baseScale0 === undefined) sp.baseScale0 = sp.scaleX; return; }
+  // second attack: when the player keeps away, a ball of bone-fire comes their way (faster once he is hurt)
+  e.throwT -= dt;
+  if (e.throwT <= 0 && e.onGround && Math.abs(d) > 170 && Math.abs(d) < 640) { e.fire = true; e.throwT = fast > 1 ? 2.1 : 3.3; }
   e.vx = Math.abs(d) > 22 ? dir * e.speed * fast : 0;
 }
 

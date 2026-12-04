@@ -32,6 +32,8 @@ export class FX {
     this.leaf = mk('leafGreen', { lifespan: 1400, speed: { min: 40, max: 160 }, angle: { min: 200, max: 340 }, gravityY: 220, rotate: { min: 0, max: 360 }, scale: { start: 1, end: 0.8 }, alpha: { start: 1, end: 0 } }, 62);
   }
   bubbles(x, y, n = 3) { this.bub.explode(n, x, y); }
+  dashStart(x, y, dir) { this.ring.explode(1, x, y); this.dust.explode(7, x - dir * 8, y + 20); this.sparkle.explode(5, x, y); }
+  dashTrail(x, y) { this.trail.explode(2, x, y); this.cyan.explode(1, x, y); }
   // a shower of colour: small for a hit, big for a defeated monster
   burst(x, y, big) {
     this.confetti.explode(big ? 18 : 6, x, y); this.glitter.explode(big ? 22 : 8, x, y); this.puff.explode(big ? 10 : 3, x, y);

@@ -8,7 +8,7 @@ Rogue_Hooded.glb  (the hero, Moya; the game recolours her tunic and adds a leaf 
   from "KayKit : Adventurers Character Pack (1.0)"
   https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
 
-Skeleton_Minion.glb, Skeleton_Warrior.glb  (skeleton guards and the Bone Captain)
+Skeleton_Minion.glb, Skeleton_Warrior.glb, Skeleton_Mage.glb  (skeleton guards, the Bone Captain and the Bone Mage)
   from "KayKit : Skeletons Character Pack (1.0)"
   https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0
 

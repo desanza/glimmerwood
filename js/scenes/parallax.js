@@ -36,7 +36,7 @@ export class Parallax {
         continue;
       }
       const W = L.w;
-      const off = (((cx * L.p) % W) + W) % W;
+      const off = (((cx * L.p + (L.drift || 0) * t + (L.start || 0)) % W) + W) % W;   // drift: slow movement of its own (clouds)
       // foreground layers stay locked to the screen vertically; the rest drift by py
       const y = L.depth >= 900 ? cy + L.y : cy * (1 - L.py) + this.camBase * L.py + L.y;
       for (let k = 0; k < ims.length; k++) ims[k].setPosition(cx - off + k * W, y);

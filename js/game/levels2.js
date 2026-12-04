@@ -59,6 +59,7 @@ function boneVaults() {
   b.clear(90, 8, 92, 10).put(90, 10, '^^^');
   b.put(89, 5, 'o').put(91, 4, 'o').put(93, 5, 'o');
   b.put(97, 5, 'f').put(103, 4, 'f').put(108, 5, 'F');
+  b.put(104, 7, 'q');                                 // a Bone Mage holds the middle of the gallery
   b.seeds(95, 107, 7, 2);
   b.put(112, 7, 'z').put(119, 7, 'z');
   b.put(116, 4, '*');
@@ -74,7 +75,8 @@ function boneVaults() {
   b.put(158, G - 1, 's').put(162, G - 1, 's').put(167, G - 1, 's');
   b.put(165, 15, '==');
   b.stone(168, 172, 13, 13);
-  b.put(170, 10, 'J').put(168, 12, 'oo');
+  b.put(170, 10, 'J').put(168, 12, 'oo').put(171, 12, 'q');   // a Bone Mage guards this jar
+  b.put(173, G - 1, 's').put(176, G - 1, 'z');
   b.seeds(155, 160, G - 1, 2);
 
   // F · the vault: the last guards, then the Bone Captain in front of the gate
@@ -93,7 +95,10 @@ function boneVaults() {
 
   return {
     id: 'crypt', name: 'The Bone Vaults', theme: 'crypt', terrain: 'crypt', music: 'crypt', bg: '#141026',
-    tip: 'Skeletons take two hits. Grab the blade, then the crossbow, and beat the Bone Captain to open the gate.',
+    tip: 'Skeletons take two hits. Grab the blade, then the crossbow, and dash (V) through danger. Beat the Bone Captain to open the gate.',
+    tipTouch: 'Skeletons take two hits. Grab the blade, then the crossbow, and dash (») through danger. Beat the Bone Captain to open the gate.',
+    goal: 'Free 3 critters · Beat the Bone Captain',
+    sections: [[35, 'The Broken Floor'], [58, 'The Climb'], [73, 'The Gallery'], [135, 'The Stairs'], [181, 'The Vault']],
     map: b.rows(),
     signs: [
       { k: 'Take the BLADE ahead: X swings it, and it hits twice as hard.\nSkeletons need two punches, or one cut.', t: 'Take the BLADE ahead: the fist button swings it.\nSkeletons need two punches, or one cut.' },
@@ -109,9 +114,46 @@ function place(def, x, y, ch) {
   if (row && row[x] === '.') def.map[y] = row.slice(0, x) + ch + row.slice(x + 1);
 }
 
+// write a symbol whatever was there
+function force(def, x, y, ch) {
+  const row = def.map[y];
+  if (row && x < row.length) def.map[y] = row.slice(0, x) + ch + row.slice(x + 1);
+}
+
+// Named sections (a small banner when the player reaches them), a one-line objective under the
+// level name, and the extra danger in the later worlds.
+function tuneWorlds() {
+  const { sky, groove, chase, coast } = LEVELS;
+  if (sky && !sky.sections) {
+    sky.goal = 'Free 3 critters · Reach the gate';
+    sky.sections = [[58, 'The Old Tower'], [89, 'The Shaft'], [106, 'The Rope Bridge'], [140, 'The Crumbling Span'], [176, 'The High Ground'], [231, 'The Gate']];
+    place(sky, 264, 15, 'q');                          // a first Bone Mage, right in front of the gate
+  }
+  if (groove && !groove.sections) {
+    groove.goal = 'Free 3 critters · Climb to the gate';
+    groove.sections = [[44, 'The Thorn Tunnel'], [62, 'The Ferry Crossing'], [104, 'The Great Trunk'], [119, 'The Lantern Islands'], [152, 'The Root Maze'], [199, 'The Lifts'], [220, 'The Crumbling Stair'], [250, 'The High Plateau'], [282, 'The Last Glide']];
+    place(groove, 216, 19, 'q');                       // its bolts cross the lift ride over the thorns
+  }
+  if (chase && !chase.sections) {
+    chase.goal = 'Outrun the Gobbler King';
+    chase.sections = [[59, 'The Falling Bridge'], [84, 'The Whirlie Hall'], [141, 'The Second Bridge'], [151, 'The Low Tunnel'], [201, 'The Cloud Gap'], [220, 'The King Gets Angry'], [287, 'The Last Tunnel'], [329, 'The Home Stretch']];
+    chase.chaseFast = [220, 338];                      // from here the King is a touch faster than a plain run
+    force(chase, 357, 12, '^'); force(chase, 358, 12, '^');   // thorns on the home stretch...
+    place(chase, 362, 12, 'q');                        // ...and a Bone Mage in front of the gate
+  }
+  if (coast && !coast.sections) {
+    coast.goal = 'Free 3 critters · Find the sea gate';
+    coast.sections = [[36, 'The First Hall'], [58, 'The Drowned Temple'], [86, 'The Kelp Hall'], [116, 'The Sunken Colonnade'], [142, 'The Deep Hall'], [168, 'The Sea Gate']];
+    // drifting jellyfish and bobbing urchins across the swim line
+    place(coast, 43, 20, 'y'); place(coast, 96, 21, 'y'); place(coast, 152, 20, 'y');
+    place(coast, 91, 16, 'O'); place(coast, 126, 8, 'O'); place(coast, 150, 17, 'O');
+  }
+}
+
 export function registerExtraLevels() {
   if (!LEVELS.crypt) LEVELS.crypt = boneVaults();
   if (!LEVEL_ORDER.includes('crypt')) LEVEL_ORDER.push('crypt');
+  tuneWorlds();
   // World 1 also shows the new toys: a blade and a skeleton after the first spiky monster,
   // and a crossbow with two bone guards in front of the gate.
   const sky = LEVELS.sky;
@@ -119,5 +161,13 @@ export function registerExtraLevels() {
     sky.armed = true;
     place(sky, 118, 14, '1'); place(sky, 122, 15, 's');
     place(sky, 234, 14, '2'); place(sky, 256, 15, 'z'); place(sky, 261, 15, 's');
+    // a sign that teaches the dash, a few screens in (signs take their text in left-to-right order)
+    if (sky.map[15][33] === '.') {
+      place(sky, 33, 15, 'S');
+      sky.signs.splice(1, 0, {
+        k: 'Press V (or E) to DASH: a quick burst.\nNothing can hurt you while you dash, and\nmonsters you dash through take a hit.',
+        t: 'Tap » to DASH: a quick burst.\nNothing can hurt you while you dash, and\nmonsters you dash through take a hit.',
+      });
+    }
   }
 }

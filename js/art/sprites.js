@@ -317,6 +317,14 @@ export function makeSprites(scene) {
     g.fillStyle = '#6a4424'; g.fillRect(10, 5, 18, 2.4);
     g.fillStyle = '#eef6ff'; g.beginPath(); g.moveTo(36, 6.2); g.lineTo(27, 2.2); g.lineTo(27, 10.2); g.closePath(); g.fill();
   }, S); c.ox = 18; c.oy = 6; addTex(scene, 'bolt', c);
+  // a Bone Mage's bolt: a ball of pale fire
+  c = bake(44, 44, (g) => {
+    const gr = g.createRadialGradient(22, 22, 1, 22, 22, 21);
+    gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.26, '#ffe0fa'); gr.addColorStop(0.52, 'rgba(255,96,222,0.92)'); gr.addColorStop(1, 'rgba(140,60,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(22, 22, 21, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.8; g.lineCap = 'round';
+    g.beginPath(); g.arc(22, 22, 9.5, 0.5, 2.5); g.stroke(); g.beginPath(); g.arc(22, 22, 9.5, 3.6, 5.6); g.stroke();
+  }, S); c.ox = 22; c.oy = 22; addTex(scene, 'orb', c);
   c = bake(120, 130, (g) => {
     g.translate(18, 65);
     for (let k = 0; k < 3; k++) {

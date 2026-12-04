@@ -68,15 +68,43 @@ function recolour(tex, HOOD_HUE = 354, satK = 1.08, valK = 1.12) {
 }
 
 // a single leaf: length along +X, in model units, green at the stem to gold at the tip
-function leaf3(len, wid, tip = 0xf0c040, base = 0x2f8a34) {
+function leaf3(len, wid, tip = 0xf0c040, base = 0x2f8a34, mid = 0x6fc43c) {
   const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(len * 0.32, wid * 0.62, len, 0); sh.quadraticCurveTo(len * 0.32, -wid * 0.62, 0, 0);
   const g = new THREE.ShapeGeometry(sh, 10), p = g.attributes.position, col = new Float32Array(p.count * 3);
-  const a = new THREE.Color(base), b = new THREE.Color(0x6fc43c), c2 = new THREE.Color(tip), c = new THREE.Color();
+  const a = new THREE.Color(base), b = new THREE.Color(mid), c2 = new THREE.Color(tip), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) { const t = p.getX(i) / len; p.setZ(i, -0.5 * len * t * t * 0.35 + Math.abs(p.getY(i)) * 0.35); if (t < 0.55) c.copy(a).lerp(b, t / 0.55); else c.copy(b).lerp(c2, (t - 0.55) / 0.45); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.55 }));
   m.castShadow = true;
   return m;
+}
+
+// The cape's cloth: broad overlapping leaves with gold veins and a gold hem (top of the picture = her shoulders).
+function capeTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#2c8f3e'); gr.addColorStop(0.5, '#38a648'); gr.addColorStop(1, '#1e7630');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  const leaf = (cx, top, len, wid, rot) => {
+    g.save(); g.translate(cx, top); g.rotate(rot);
+    g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(wid, len * 0.25, wid * 0.8, len * 0.8, 0, len); g.bezierCurveTo(-wid * 0.8, len * 0.8, -wid, len * 0.25, 0, 0); g.closePath();
+    const lg = g.createLinearGradient(-wid, 0, wid, 0); lg.addColorStop(0, 'rgba(34,118,48,0.95)'); lg.addColorStop(0.5, 'rgba(104,202,88,0.97)'); lg.addColorStop(1, 'rgba(40,132,54,0.95)');
+    g.fillStyle = lg; g.fill();
+    g.strokeStyle = 'rgba(18,74,32,0.85)'; g.lineWidth = 3; g.stroke();
+    g.strokeStyle = '#f3d06a'; g.lineCap = 'round'; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(0, len * 0.06); g.lineTo(0, len * 0.93); g.stroke();
+    g.lineWidth = 2.4;
+    for (let k = 1; k <= 4; k++) {
+      const y = len * (0.12 + k * 0.16), w = wid * (0.74 - Math.abs(k - 2.2) * 0.1);
+      for (const sd of [1, -1]) { g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(sd * w * 0.5, y + len * 0.02, sd * w * 0.82, y + len * 0.11); g.stroke(); }
+    }
+    g.restore();
+  };
+  leaf(64, -34, 205, 62, 0.1); leaf(192, -34, 205, 62, -0.1); leaf(8, 36, 215, 56, 0.16); leaf(248, 36, 215, 56, -0.16); leaf(128, 6, 236, 68, 0);
+  g.fillStyle = '#e6b446'; g.fillRect(0, 236, 256, 20);          // gold hem
+  g.fillStyle = '#fff1ae'; g.fillRect(0, 236, 256, 4);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
 }
 
 // Moya, the small guardian from the title picture: a leaf crest and leaf ears on a mossy hood,
@@ -89,22 +117,34 @@ function dressAsMoya(m) {
   m.traverse((o) => {
     if (!o.isMesh || !o.material || !o.material.map) return;
     if (/Body|Arm/.test(o.name)) { if (!orange) orange = recolour(o.material.map, 26, 1.15, 1.5); o.material = o.material.clone(); o.material.map = orange; }
-    if (o.name === 'Rogue_Cape') { o.scale.set(1.14, 1.04, 1.1); o.material = o.material.clone(); o.material.side = THREE.DoubleSide; o.material.map = recolour(o.material.map, 112, 0.95, 1.75); }
+    if (o.name === 'Rogue_Cape') {
+      o.scale.set(1.14, 1.04, 1.1); o.updateMatrixWorld(true);
+      // lay the leaf cloth over the cape: across = her left to right, down = shoulders to hem (measured in the standing pose)
+      const geo = o.geometry.clone(), pos = geo.attributes.position, v = new THREE.Vector3(), pts = [];
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); pts.push(v.x, v.y); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+      const uv = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) { uv[i * 2] = (pts[i * 2] - x0) / (x1 - x0 || 1); uv[i * 2 + 1] = (pts[i * 2 + 1] - y0) / (y1 - y0 || 1); }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); o.geometry = geo;
+      o.material = new THREE.MeshStandardMaterial({ map: capeTexture(), side: THREE.DoubleSide, roughness: 0.62, metalness: 0, emissive: 0x1c5a26, emissiveIntensity: 0.55 });
+    }
   });
   const head = m.getObjectByName('head'), chest = m.getObjectByName('chest');
   if (head) {
     const crest = new THREE.Group();
-    // a fan of leaves over the top of the head (in the plane she runs in), tallest in the middle
-    [[1.0, 0.5, 0.12], [1.35, 0.7, -0.1], [1.75, 0.86, 0.08], [2.15, 0.72, -0.12], [2.5, 0.56, 0.1]].forEach(([a, len, lean], i) => {
-      const piv = new THREE.Group(); piv.position.set(0, 2.02, -0.02 - i * 0.05); piv.rotation.x = -a; piv.rotation.z = lean;
-      const lf = leaf3(len, len * 0.5, i % 2 ? 0xf2a23a : 0xf0c848); lf.rotation.y = -Math.PI / 2; piv.add(lf); crest.add(piv);
+    // a small tuft of golden leaves sweeping back over the top of the head
+    [[1.5, 0.46, 0.1], [1.98, 0.74, -0.06], [2.46, 0.62, 0.1]].forEach(([a, len, lean], i) => {
+      const piv = new THREE.Group(); piv.position.set(0, 2.0, -0.04 - i * 0.07); piv.rotation.x = -a; piv.rotation.z = lean;
+      const lf = leaf3(len, len * 0.5, 0xffe38e, 0xb9661c, 0xf3a83c); lf.rotation.y = -Math.PI / 2; piv.add(lf); crest.add(piv);
     });
-    // two long leaf ears sweeping back
+    // big autumn-leaf ears: three leaves a side, fanned and swept back
     for (const sd of [1, -1]) {
-      const lf = leaf3(0.95, 0.42, 0xe8b840);
-      lf.position.set(sd * 0.46, 1.78, -0.05);
-      lf.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(sd * 0.42, 0.34, -0.84).normalize());
-      crest.add(lf);
+      for (const [len, wid, dy, up] of [[1.12, 0.46, 0, 0.3], [0.86, 0.38, 0.1, 0.66], [0.8, 0.36, -0.1, -0.02]]) {
+        const lf = leaf3(len, wid, 0xffd978, 0x9a4312, 0xec8427);
+        lf.position.set(sd * 0.47, 1.76 + dy, -0.04);
+        lf.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(sd * 0.44, up, -0.84).normalize());
+        crest.add(lf);
+      }
     }
     m.add(crest); m.updateMatrixWorld(true); head.attach(crest);
   }

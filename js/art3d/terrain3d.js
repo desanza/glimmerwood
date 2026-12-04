@@ -5,6 +5,8 @@
 import { THREE, getRenderer, getEnv, renderScene } from './r3.js';
 import { T, GROUND, STONE, LOG, PLANK, THORN, Level } from '../game/level.js';
 import { hash2 } from '../engine/util.js';
+import { photo, photoCount, loadScenery } from '../art/photos.js';
+import { prewarmScenery } from './scenery3d.js';
 import { GLTFLoader } from '../../lib/three-addons/GLTFLoader.js';
 
 // ---- model props from free packs (KayKit, CC0): one file, loaded once ----
@@ -59,13 +61,14 @@ const CHUNK_TILES = 16, M = 48, D = 58, K = 0.27, TAU = Math.PI * 2;
 const SHADOWS = !/[?&]noshadow/.test(location.search);
 
 const LOOKS = {
-  sky: { stone: [196, 186, 168], earth: [150, 124, 100], deep: [70, 58, 80], moss: [108, 190, 56], mossHi: [226, 246, 132], grass: [0x9be04e, 0x5fb23a, 0xd9f07a], flowers: [0xffffff, 0xff8fc0, 0xffd84a, 0xa7e8ff], key: 0xfff0d6, keyI: 2.5, sky: 0xcfe6ff, ground: 0x7a705f, hemiI: 0.95, vine: 0x3f8f34, bark: 0xe0c4a0, canopy: [0x4fae3e, 0x6cc64a, 0x9ad95a], caps: [0xff5a4a, 0xff9a3c, 0xff5c9a], props: { tree: 0.9, pillar: 0.88, plant: 0.8, shroom: 0.93 } },
-  ruins: { stone: [214, 168, 132], earth: [170, 108, 74], deep: [84, 44, 58], moss: [182, 200, 78], mossHi: [246, 230, 130], grass: [0xe0d868, 0xa6b843, 0xf6e88a], flowers: [0xfff1d6, 0xff7a5a, 0xffe08a], key: 0xffd4a0, keyI: 2.5, sky: 0xffc9a0, ground: 0x6a4040, hemiI: 0.9, vine: 0x7f8f34, bark: 0xd0a080, canopy: [0xd9982e, 0xeeb840, 0xc87a2e], caps: [0xff8a4a, 0xffc44a], props: { tree: 0.93, pillar: 0.8, plant: 0.84, shroom: 0.97 } },
+  sky: { stone: [216, 192, 160], earth: [158, 130, 110], deep: [74, 52, 86], moss: [96, 194, 54], mossHi: [226, 246, 132], grass: [0x9be04e, 0x5fb23a, 0xd9f07a], flowers: [0xffffff, 0xff8fc0, 0xffd84a, 0xa7e8ff], key: 0xffdfae, keyI: 2.6, sky: 0xd2c2ff, ground: 0x7c5e8c, hemiI: 0.95, vine: 0x3f8f34, bark: 0xe0c4a0, canopy: [0x4fae3e, 0x6cc64a, 0x9ad95a], caps: [0xff5a4a, 0xff9a3c, 0xff5c9a], props: { tree: 0.9, pillar: 0.88, plant: 0.8, shroom: 0.93 } },
+  ruins: { stone: [214, 168, 132], earth: [168, 118, 90], deep: [84, 44, 58], moss: [182, 200, 78], mossHi: [246, 230, 130], grass: [0xe0d868, 0xa6b843, 0xf6e88a], flowers: [0xfff1d6, 0xff7a5a, 0xffe08a], key: 0xffd4a0, keyI: 2.5, sky: 0xffc9a0, ground: 0x6a4040, hemiI: 0.9, vine: 0x7f8f34, bark: 0xd0a080, canopy: [0xd9982e, 0xeeb840, 0xc87a2e], caps: [0xff8a4a, 0xffc44a], props: { tree: 0.93, pillar: 0.8, plant: 0.84, shroom: 0.97 } },
   festival: { stone: [112, 108, 178], earth: [84, 66, 140], deep: [34, 24, 66], moss: [56, 186, 158], mossHi: [150, 246, 214], grass: [0x62d8b4, 0x2f9e8a, 0xa8ffe0], flowers: [0xffd84a, 0x9be7ff, 0xff8fc0], key: 0xc2d2ff, keyI: 2.1, sky: 0x9a8ae8, ground: 0x2c2258, hemiI: 1.05, vine: 0x2a8a78, bark: 0x8a78c8, canopy: [0x2f7f9a, 0x38a0a8, 0x4fc4b4], caps: [0x7ad8ff, 0xff7ad0, 0xc08aff], capGlow: 0x5a3aa0, props: { tree: 0.9, pillar: 0.95, plant: 0.82, shroom: 0.86, lamp: 0.9 } },
 };
 LOOKS.coast = { stone: [150, 196, 190], earth: [196, 176, 138], deep: [28, 74, 96], moss: [62, 176, 146], mossHi: [176, 244, 206], grass: [0x3fb890, 0x2f8f7c, 0x86e6b8], flowers: [0xff7aa8, 0xffb04a, 0xfff0a0, 0xc08aff], key: 0xc8f6ff, keyI: 2.3, sky: 0x86dcea, ground: 0x1c5062, hemiI: 1.05, vine: 0x2f8a5a, bark: 0xffb0a0, canopy: [0xff6f9c, 0xffa04a, 0xffd06a], caps: [0xff7ad0, 0x7ad8ff, 0xffc04a], capGlow: 0x402a60, props: { tree: 0.86, pillar: 0.8, plant: 0.72, shroom: 0.9 } };
 LOOKS.crypt = { stone: [104, 108, 142], earth: [84, 74, 104], deep: [18, 14, 34], moss: [44, 150, 142], mossHi: [130, 244, 226], grass: [0x4fe0c8, 0x2a8f8c, 0x9af4e0], flowers: [0x7ad8ff, 0xc08aff, 0x8ff0d0], key: 0xaebcff, keyI: 1.9, sky: 0x6a64b0, ground: 0x1c1630, hemiI: 0.8, vine: 0x2a7a78, bark: 0x6a5a8a, canopy: [0x2a5a7a, 0x2f7a8a, 0x3f9aa0], caps: [0x7ad8ff, 0xc08aff, 0xff7ad0], capGlow: 0x4a2a90, props: { tree: 2, pillar: 0.62, plant: 0.93, shroom: 0.8, lamp: 0.78 } };
 LOOKS.forest = LOOKS.sky;
+LOOKS.festival.cool = LOOKS.crypt.cool = LOOKS.coast.cool = true;
 
 const rgb = (c, k = 1) => `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`;
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -81,7 +84,7 @@ function canvasTex(size, draw, srgb = true) {
 // ---- surfaces: colour + bump canvases; 384 px of texture = 192 px of world (4 tiles) ----
 const cache = {};
 function surfaces(name) {
-  if (cache[name]) return cache[name];
+  if (cache[name] && cache[name].photos === photoCount()) return cache[name];
   const L = LOOKS[name] || LOOKS.sky, S = 384, B = 96;      // B = one 48 px tile row in texture px
   const blocks = [];                                         // staggered masonry that tiles every 4 rows
   for (let r = 0; r < 4; r++) {
@@ -187,7 +190,43 @@ function surfaces(name) {
     cap: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, emissive: L.capGlow || 0x000000, emissiveIntensity: L.capGlow ? 0.9 : 0 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffb84a, emissiveIntensity: 2.4, roughness: 0.4 }),
   };
+  cache[name].photos = photoCount();
+  photoSurfaces(cache[name], L);
   return cache[name];
+}
+
+// Real photographed surfaces (CC0, Poly Haven) replace the hand-drawn ones when they have loaded:
+// layered cliff rock for the ground, an old stone wall for masonry, forest floor for the mossy tops,
+// bark and planks for wood. Each comes with a normal map, so the sun picks out every crack. The
+// pictures are stored nearly neutral and tinted with the world's own colours.
+function photoSurfaces(S, L) {
+  if (!photo('rock') || !photo('stone') || !photo('moss')) return;
+  const grey = (im) => {                       // cool worlds: drain the photograph's own colour
+    if (!L.cool) return im;
+    const c = document.createElement('canvas'); c.width = im.naturalWidth || im.width; c.height = im.naturalHeight || im.height;
+    const g = c.getContext('2d'); if ('filter' in g) g.filter = 'saturate(0.12)'; g.drawImage(im, 0, 0);
+    return c;
+  };
+  const tex = (key, rep, colour = true, dip = 0) => {
+    const im = photo(key); if (!im) return null;
+    const t = new THREE.Texture(colour ? grey(im) : im);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 8;
+    t.rotation = dip;                         // rock beds dip a little, so the copies do not line up in rows
+    if (colour) t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  };
+  // tint so that the picture's average comes out as the world's colour c
+  const tint = (c, k = 3.1) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace).multiplyScalar(k);
+  const hex = (h, k = 3.1) => new THREE.Color(h).multiplyScalar(k);
+  const N = (v) => new THREE.Vector2(v, v);
+  S.earth = new THREE.MeshStandardMaterial({ map: tex('rock', 1.5, true, 0.14), normalMap: tex('rock_n', 1.5, false, 0.14), normalScale: N(1.5), vertexColors: true, color: tint(L.earth, 2.25), roughness: 0.95 });
+  S.stone = new THREE.MeshStandardMaterial({ map: tex('stone', 1), normalMap: tex('stone_n', 1, false), normalScale: N(1.6), vertexColors: true, color: tint(L.stone, 2.3), roughness: 0.92 });
+  S.moss = new THREE.MeshStandardMaterial({ map: tex('moss', 0.5), normalMap: tex('moss_n', 0.5, false), normalScale: N(1.2), vertexColors: true, color: tint(L.moss, 3.0), roughness: 1 });
+  S.blob = new THREE.MeshStandardMaterial({ map: tex('moss', 2), color: tint(L.moss, 3.0), roughness: 1 });
+  S.propStone = new THREE.MeshStandardMaterial({ map: tex('stone', 1), normalMap: tex('stone_n', 1, false), normalScale: N(1.4), color: tint(L.stone, 2.3), roughness: 0.92 });
+  if (photo('planks')) S.wood = new THREE.MeshStandardMaterial({ map: tex('planks', 1), normalMap: tex('planks_n', 1, false), normalScale: N(1.2), color: hex(L.cool ? 0xb0a8d8 : 0xe2c8a4, 2.6), roughness: 0.78 });
+  if (photo('bark')) S.bark = new THREE.MeshStandardMaterial({ map: tex('bark', 1), normalMap: tex('bark_n', 1, false), normalScale: N(1.4), color: hex(L.bark, 2.6), roughness: 0.9 });
 }
 
 // ---- small geometry helpers ----
@@ -408,6 +447,9 @@ function lightRig(scene, L, opts = {}) {
 export function prewarmTerrain() {
   const r = getRenderer();
   if (!r || !r.compileAsync || /[?&]art2d/.test(location.search)) return Promise.resolve();
+  return loadScenery().then(() => prewarmNow(r)).then(() => prewarmScenery()).catch(() => {});
+}
+function prewarmNow(r) {
   try {
     const level = new Level({ map: ['........', '..o.....', '.==.--.^', '########', 'RRRR####', 'RRRR####'] });
     const S = surfaces('sky'), scene = new THREE.Scene();

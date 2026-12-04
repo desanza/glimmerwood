@@ -887,9 +887,23 @@ const META = {
   jar_break: [0.5, 0.15], free: [0.55, 0.25], bounce: [0.5, 0.12], checkpoint: [0.55, 0.35], heart: [0.55, 0.25], hurt: [0.5, 0.08],
   death: [0.4, 0.15], respawn: [0.5, 0.35], crumble: [0.55, 0.12], roar: [0.75, 0.2], crash: [0.75, 0.15], whoosh: [0.7, 0.08],
   slash: [0.8, 0.06], shoot: [0.6, 0.06], bones: [0.5, 0.12], boom: [0.42, 0.22], weapon: [0.5, 0.3],
+  cast: [0.5, 0.3], zap: [0.5, 0.18],
   bird: [0.2, 0.45], splash: [0.5, 0.15], ui_move: [0.3, 0.02], ui_select: [0.45, 0.15], ui_back: [0.4, 0.08], pause: [0.45, 0.12], win: [0.6, 0.2], medal: [0.5, 0.35],
 };
 const SFX = {
+  // a Bone Mage casts: an eerie rising whine with a soft crackle, then the bolt leaves
+  cast(v, t, p) {
+    tone(v, 'sawtooth', 180 * p, t, { to: 520 * p, glide: 0.3, peak: 0.28, a: 0.02, d: 0.32, lp: 1800 });
+    tone(v, 'sine', 360 * p, t, { to: 1040 * p, glide: 0.3, peak: 0.3, a: 0.02, d: 0.34 });
+    hiss(v, 'white', t, { type: 'bandpass', f: 2400, to: 5200, glide: 0.3, Q: 2.5, peak: 0.22, a: 0.02, d: 0.3 });
+    fm(v, 660 * p, t + 0.3, { ratio: 1.41, index: 2.4, idxDecay: 0.2, peak: 0.34, d: 0.45 });
+  },
+  // a magic bolt bursts (on a wall, on a blade, on the player)
+  zap(v, t, p) {
+    tone(v, 'square', 1500 * p, t, { to: 240 * p, glide: 0.09, peak: 0.3, a: 0.001, d: 0.1, lp: 4200 });
+    hiss(v, 'white', t, { type: 'highpass', f: 2600, peak: 0.45, a: 0.001, d: 0.07 });
+    fm(v, 420 * p, t + 0.01, { ratio: 2.4, index: 1.6, idxDecay: 0.12, peak: 0.26, d: 0.28 });
+  },
   // blade swing: a fast airy sweep with a thin metal ring
   slash(v, t, p) {
     const { f } = hiss(v, 'white', t, { f: 900 * p, Q: 2.4, peak: 1, a: 0.008, d: 0.13 });

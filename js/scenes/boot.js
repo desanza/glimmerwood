@@ -4,6 +4,7 @@ import { bake, addTex, view } from '../engine/view.js';
 import { drawHero } from '../art/hero.js';
 import { hero3d } from '../art3d/hero3d.js';
 import { loadProps } from '../art3d/terrain3d.js';
+import { loadScenery } from '../art/photos.js';
 import { loadMonsters, sheetsReady, onSheetProgress } from '../art3d/things3d.js';
 
 // loading bar on the HTML splash (0..1)
@@ -27,7 +28,7 @@ export class BootScene extends Phaser.Scene {
     const heroReady = hero3d.prewarm();
     const picture = (key, url) => new Promise((res) => { const im = new Image(); im.onload = () => { try { this.textures.addImage(key, im); } catch (e) { /* keep the fallback */ } res(true); }; im.onerror = () => res(false); im.src = url; });
     const menuArt = Promise.all([picture('menu_bg', 'assets/img/menu.webp'), picture('menu_bg_soft', 'assets/img/menu_soft.webp')]);
-    const extras = Promise.all([loadProps(), loadMonsters(this.game)]);   // needed before a level starts, not before the title
+    const extras = Promise.all([loadProps(), loadMonsters(this.game), loadScenery()]);   // needed before a level starts, not before the title
     const direct = /[?&](level|scene)=/.test(location.search);          // debug links jump straight into a level
     if (tm) console.log(`@@boot start (page ${Math.round(tA)}), 3D setup took ${Math.round(performance.now() - tA)} ms`);
     try {

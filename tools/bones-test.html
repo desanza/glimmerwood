@@ -1,0 +1,12 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>bones</title></head><body>
+<script type="module">
+import * as THREE from '../lib/three.module.min.js';
+import { GLTFLoader } from '../lib/three-addons/GLTFLoader.js';
+new GLTFLoader().load('../assets/models/Rogue_Hooded.glb', (gltf) => {
+  const m = gltf.scene; m.updateMatrixWorld(true);
+  const out = {};
+  for (const n of ['head', 'chest', 'spine', 'hips', 'handslotr', 'handr']) { const b = m.getObjectByName(n); if (b) { const v = new THREE.Vector3(); b.getWorldPosition(v); out[n] = v.toArray().map((x) => +x.toFixed(3)); } }
+  m.traverse((o) => { if (o.isMesh) { const bx = new THREE.Box3().setFromObject(o); out['mesh:' + o.name] = { min: bx.min.toArray().map((x) => +x.toFixed(2)), max: bx.max.toArray().map((x) => +x.toFixed(2)), parent: o.parent.name, skinned: !!o.isSkinnedMesh, mat: o.material.name }; } });
+  window.__info = out;
+});
+</script></body></html>

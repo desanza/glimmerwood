@@ -20,6 +20,10 @@ export class HUDScene extends Phaser.Scene {
     this.portrait = bimg(this, 66, 64, 'portrait');
     this.acornIcon = bimg(this, 144, 46, 'icon_acorn');
     this.acornTxt = txt(this, 170, 48, '× 0', 40, '#fff8de', { ox: 0 });
+    // combo: "x7" beside the seed counter, with a thin bar that runs down
+    this.comboTxt = txt(this, 300, 48, '', 34, '#ffd23e', { ox: 0 }).setAlpha(0);
+    this.comboBar = this.add.graphics();
+    this.comboPop = 0; this.comboShown = 0; this.lastBonus = null;
     // hearts
     this.hearts = [];
     for (let i = 0; i < 3; i++) this.hearts.push(bimg(this, 140 + i * 36, 96, 'icon_heart'));
@@ -58,7 +62,24 @@ export class HUDScene extends Phaser.Scene {
     const tip = (view.isTouch && def.tipTouch) || def.tip || '';
     const name = txt(this, VIEW_W / 2, 0, def.name, 60, '#ffe36a');
     const tipTxt = body(this, VIEW_W / 2, 54, tip, 24, '#fff6e0', { weight: '800', stroke: '#24140a', thick: 6, extra: { wordWrap: { width: 900 } } });
-    const banner = this.add.container(0, 200, [name, tipTxt]).setAlpha(0);
+    const parts = [name, tipTxt];
+    if (def.goal) {      // the objective, on a small dark plate under the tip
+      const goalTxt = body(this, VIEW_W / 2, 0, def.goal, 22, '#ffe08a', { weight: '800' });
+      const gy = 54 + tipTxt.height / 2 + 30, gw = goalTxt.width + 44;
+      const plate = this.add.graphics();
+      plate.fillStyle(0x24140a, 0.72); plate.fillRoundedRect(VIEW_W / 2 - gw / 2, gy - 19, gw, 38, 19);
+      plate.lineStyle(1.5, 0xffd98a, 0.5); plate.strokeRoundedRect(VIEW_W / 2 - gw / 2, gy - 19, gw, 38, 19);
+      goalTxt.setY(gy);
+      parts.push(plate, goalTxt);
+    }
+    // section banner: bottom centre, clear of the boss bar and the toasts
+    const sName = body(this, 0, 0, '', 26, '#fff3d6', { weight: '800', stroke: '#24140a', thick: 6 });
+    const sSub = body(this, 0, -30, '', 15, '#ffd98a', { weight: '800', stroke: '#24140a', thick: 4 });
+    const sLine = this.add.graphics();
+    this.sectionUI = this.add.container(VIEW_W / 2, VIEW_H - 74, [sLine, sSub, sName]).setAlpha(0);
+    this.sectionUI.sName = sName; this.sectionUI.sSub = sSub; this.sectionUI.sLine = sLine;
+    this.lastSection = null;
+    const banner = this.add.container(0, 200, parts).setAlpha(0);
     this.tweens.add({ targets: banner, alpha: 1, y: 215, duration: 350, delay: 250, ease: 'Cubic.easeOut' });
     this.tweens.add({ targets: banner, alpha: 0, y: 195, duration: 450, delay: 3900, onComplete: () => banner.destroy() });
   }
@@ -74,6 +95,29 @@ export class HUDScene extends Phaser.Scene {
     const k = 1 + Math.sin(S.bump * Math.PI) * 0.25;
     this.acornTxt.setScale(k); this.acornIcon.setScale(this.acornIcon.baseScale * k);
     this.acornIcon.rotation = Math.sin(time / 400) * 0.08;
+
+    // combo
+    const cx = this.acornTxt.x + this.acornTxt.width + 22;
+    this.comboBar.clear();
+    if (S.combo >= 2) {
+      if (S.combo !== this.comboShown) {
+        this.comboShown = S.combo; this.comboPop = 1;
+        this.comboTxt.setText(`x${S.combo}`).setColor(S.combo >= 30 ? '#ff7ad9' : S.combo >= 10 ? '#ffa23e' : '#ffd23e');
+      }
+      this.comboPop = Math.max(0, this.comboPop - dt * 5);
+      this.comboTxt.setPosition(cx, 48).setAlpha(1).setScale(1 + this.comboPop * 0.35);
+      const w = 64, left = Math.max(0, Math.min(1, S.comboT / S.comboMax));
+      this.comboBar.fillStyle(0x24140a, 0.7); this.comboBar.fillRoundedRect(cx, 70, w, 7, 3);
+      this.comboBar.fillStyle(S.combo >= 30 ? 0xff7ad9 : S.combo >= 10 ? 0xffa23e : 0xffd23e, 1); this.comboBar.fillRoundedRect(cx + 1, 71, Math.max(2, (w - 2) * left), 5, 2);
+    } else if (this.comboTxt.alpha > 0) {
+      this.comboShown = 0;
+      this.comboTxt.setAlpha(Math.max(0, this.comboTxt.alpha - dt * 5));
+    }
+    if (S.comboBonus && S.comboBonus !== this.lastBonus) {       // the chain's bonus floats up from the counter
+      this.lastBonus = S.comboBonus;
+      const b = txt(this, cx, 52, `+${S.comboBonus.bonus} COMBO BONUS`, 24, '#aef3a0', { ox: 0 });
+      this.tweens.add({ targets: b, y: 22, alpha: 0, delay: 500, duration: 900, ease: 'Cubic.easeIn', onComplete: () => b.destroy() });
+    }
 
     for (let i = 0; i < 3; i++) {
       const h = this.hearts[i];
@@ -95,6 +139,21 @@ export class HUDScene extends Phaser.Scene {
       });
     }
     this.portrait.rotation = Math.sin(time / 700) * 0.04;
+
+    // section banner
+    if (S.section && S.section !== this.lastSection) {
+      this.lastSection = S.section;
+      const U = this.sectionUI;
+      U.sName.setText(S.section.name); U.sSub.setText(`PART ${S.section.n} OF ${S.section.of}`);
+      const w = Math.max(U.sName.width, 150) + 70;
+      U.sLine.clear(); U.sLine.lineStyle(2, 0xffd98a, 0.8);
+      U.sLine.lineBetween(-w / 2, 22, w / 2, 22); U.sLine.lineBetween(-w / 2, -46, w / 2, -46);
+      this.tweens.killTweensOf(U);
+      U.setAlpha(0).setScale(0.9).setY(VIEW_H - 64);
+      this.tweens.add({ targets: U, alpha: 1, scale: 1, y: VIEW_H - 74, duration: 300, ease: 'Cubic.easeOut' });
+      this.tweens.add({ targets: U, alpha: 0, y: VIEW_H - 84, delay: 2300, duration: 450 });
+      sound.sfx('ui_select', { vol: 0.5, pitch: -5 });
+    }
 
     // toast
     if (S.toast && S.toast !== this.lastToast) {
